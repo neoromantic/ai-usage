@@ -349,10 +349,11 @@ jobs:
             ~/go/pkg/mod
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
-  # The BB plugin in bb/: oxfmt and oxlint on it and on scripts/demo's
+  # The BB plugin in bb/: bun fmt and oxlint on it and on scripts/demo's
   # TypeScript, its types, its tests, which read docs/demo, its build with
   # BB's own bb plugin build, from the bb-app package, and Knip, with
-  # bb/knip.json. oxlint's landmines rules need Node 22.18 or later.
+  # bb/knip.json. oxlint's landmines rules need Node 22.18 or later. Bun is
+  # the one bb/package.json pins, because its version is the formatter's.
   plugin:
     needs: changes
     if: needs.changes.outputs.plugin == 'true'
@@ -366,6 +367,8 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: bb/package.json
       - working-directory: bb
         run: |
           bun install --frozen-lockfile

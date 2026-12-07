@@ -16,7 +16,7 @@ get merged fastest.
 2. Set up the project as described in the README.
 3. Make the change, with tests. Tests run offline and use made-up data only.
 4. Run the native checks, tests and build commands listed in `AGENTS.md` for the project. In
-   a Bun project, `bun run format` formats the code and `bun run check` runs the format check
+   a Bun project, `bun fmt` formats the code and `bun run check` runs the format check
    and the linter.
 5. Optional: run `lefthook install` once to get the shared pre-commit hooks (secret and privacy
    scan, and the format and lint check where the project has them).

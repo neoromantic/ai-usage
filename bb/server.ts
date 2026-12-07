@@ -252,9 +252,7 @@ export default async function plugin(bb: BbPluginApi) {
     const { id, record, f } = await facts(hostId);
     const p = f.probe;
     const status = p?.status as
-      | { install?: { method?: string; schedule?: { state?: string } } }
-      | null
-      | undefined;
+      { install?: { method?: string; schedule?: { state?: string } } } | null | undefined;
     const report = id === null ? null : cache(id).report;
     const auto = id === null ? null : await bb.storage.kv.get<AutoRecord>(`auto:${id}`);
     return {

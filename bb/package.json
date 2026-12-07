@@ -41,11 +41,9 @@
     "build": "bun scripts/sync-demo.ts && bb plugin build",
     "typecheck": "bun scripts/sync-demo.ts && tsc --noEmit",
     "test": "bun scripts/sync-demo.ts && bun test",
-    "format": "oxfmt . \"$(cd ../scripts/demo && pwd)\"/*.ts",
-    "format:check": "oxfmt --check . \"$(cd ../scripts/demo && pwd)\"/*.ts",
     "lint": "oxlint --deny-warnings . \"$(cd ../scripts/demo && pwd)\"/*.ts",
     "check:knip": "knip",
-    "check": "bun run format:check && bun run lint && bun run typecheck && bun run test && bun run build && bun run check:knip"
+    "check": "bun fmt --check . ../scripts/demo/*.ts && bun run lint && bun run typecheck && bun run test && bun run build && bun run check:knip"
   },
   "dependencies": {
     "@get-bb/plugin-sdk": "0.6.49",
@@ -66,7 +64,6 @@
     "clsx": "^2.1.1",
     "knip": "6.45.1",
     "msw": "2.15.0",
-    "oxfmt": "0.79.0",
     "oxlint": "1.94.0",
     "sonner": "^1.7.4",
     "tailwind-merge": "^3.4.0",
@@ -89,5 +86,6 @@
     "app": "./app.tsx",
     "host": "./host.ts",
     "skills": []
-  }
+  },
+  "packageManager": "bun@1.4.5"
 }
