@@ -22,7 +22,7 @@ Where they conflict, the project section wins.
 Use the project section's native commands for checks, offline tests and builds:
 
 - Bun: `bun run <script>` (`check`, or `lint` and `typecheck`; `test`, `test:e2e`, `build`).
-  `bun run format` formats; `check` fails on unformatted code and on lint errors.
+  `bun fmt` formats; `check` fails on unformatted code and on lint errors.
 - Python: the documented `uv run` / `uvx` commands, such as pytest, unittest and ruff.
 - Go: the documented `go` commands from `go.mod`. Do not add Bun wrappers for Python or Go.
 - Use Bun, uv or Go modules for installs. Use npm only for `npm publish` and `npm view`.
@@ -73,7 +73,7 @@ Use the project section's native commands for checks, offline tests and builds:
 - `AGENTS.md` is the canonical instruction file. `CLAUDE.md` contains only `@AGENTS.md`.
 - Files marked "managed by devkit" (this block, `SECURITY.md`, `CONTRIBUTING.md`, the PR
   template, `.gitleaks.toml`, `.github/zizmor.yml`, `renovate.json`, `lefthook.yml`, the
-  CI stub, `.oxfmtrc.jsonc`, the `.oxlintrc.devkit*.jsonc` configs and the usage telemetry
+  CI stub, the `.oxlintrc.devkit*.jsonc` configs and the usage telemetry
   clients) are synced from devkit. Change them there, not here.
 
 <!-- /devkit:agents -->
@@ -165,7 +165,7 @@ sh macos/build.sh v9.9.9-local /tmp/ai-usage-app.zip
 
 After a change to a shell script, CI runs `sh -n` and `shellcheck -s sh` on it.
 
-After a change in `bb/` or to `scripts/demo/*.ts`, run `bun run format` and then `bun run check` in `bb/`. oxfmt formats that TypeScript and every other file of `bb/` it knows, and oxlint lints the TypeScript with devkit's shared rules, the landmines rules among them, which need Node 22.18 or later; this repo's exceptions to them go in `bb/.oxlintrc.json`. Knip runs last and fails on a file of `bb/` that no entry reaches, a package in `bb/package.json` that nothing uses, and a package imported but not declared there; its entries, in `bb/knip.json`, are the plugin's `server`, `app` and `host`, and it finds the scripts and tests by itself. oxfmt formats nothing outside `bb/` and `scripts/demo/*.ts`: the Go code keeps gofmt, and the docs keep their own layout.
+After a change in `bb/` or to `scripts/demo/*.ts`, run `bun fmt . ../scripts/demo/*.ts` and then `bun run check` in `bb/`. `bun fmt`, Bun's built-in formatter, formats that TypeScript and every other file of `bb/` it knows, at the 100 columns set in `bb/bunfig.toml`, and oxlint lints the TypeScript with devkit's shared rules, the landmines rules among them, which need Node 22.18 or later; this repo's exceptions to them go in `bb/.oxlintrc.json`. Knip runs last and fails on a file of `bb/` that no entry reaches, a package in `bb/package.json` that nothing uses, and a package imported but not declared there; its entries, in `bb/knip.json`, are the plugin's `server`, `app` and `host`, and it finds the scripts and tests by itself. `bun fmt` formats nothing outside `bb/` and `scripts/demo/*.ts`: the Go code keeps gofmt, and the docs keep their own layout.
 
 After a change to a workflow, CI's hygiene job runs actionlint and zizmor on it; run `actionlint` and `uvx zizmor@1.31.1 --offline .` first. Pin each action to a full commit with its version in a comment, as in `actions/checkout@<sha> # v7.0.1`, and give a checkout `persist-credentials: false`.
 
