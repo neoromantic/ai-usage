@@ -432,10 +432,11 @@ func TestCodexCountThatFellIsTakenBack(t *testing.T) {
 // ann's and sam's weekly windows reset 34 seconds apart. A rollout Orca
 // linked into both homes goes first to the account Codex's thread table says
 // created it, and otherwise to the account whose reset its reading is
-// nearest, within 20 seconds and 5 seconds nearer than the other's.
+// nearest, within 20 seconds and 5 seconds nearer than the other's. Two
+// homes logged in to one account are one candidate, not a tie.
 func TestServedBy(t *testing.T) {
 	annReset := t0.Add(50 * time.Hour)
-	labels := map[string]string{"/a": "ann@acme.dev", "/s": "sam@mail.test"}
+	labels := map[string]string{"/a": "ann@acme.dev", "/a2": "ann@acme.dev", "/s": "sam@mail.test"}
 	ids := map[string]string{"/a": "acct-7f3e0c21", "/s": "acct-19b4d6aa"}
 	s := func(sec int, creator string) logs.Session {
 		reset := annReset.Add(time.Duration(sec) * time.Second)
@@ -460,6 +461,7 @@ func TestServedBy(t *testing.T) {
 		{"15s from ann, 5s from sam", 20, s(15, ""), nil, "sam@mail.test"},
 		{"3s from ann, 6s from sam", 9, s(3, ""), nil, ""},
 		{"the same reset", 0, s(0, ""), nil, ""},
+		{"two homes of ann", 0, mirrored("r1", 100, t0, &annReset, "/a", "/a2"), nil, "ann@acme.dev"},
 		{"more than 20s from both", 34, s(-25, ""), nil, ""},
 	} {
 		st := state.NewState()
