@@ -294,6 +294,11 @@ func TestCodexLimits(t *testing.T) {
 		wantErr bool
 	}{
 		{
+			name: "an explicit zero counts but a missing percentage does not",
+			raw:  `{"rateLimits":{"primary":{"usedPercent":null,"windowDurationMins":300},"secondary":{"usedPercent":0,"windowDurationMins":10080}}}`,
+			want: []snapshot.Window{{Name: "7d", Minutes: 10080}},
+		},
+		{
 			name: "single bucket",
 			raw:  `{"rateLimits":{"limitId":null,"planType":"plus","primary":` + window(12, 300, 1790003600) + `,"secondary":{"usedPercent":40,"windowDurationMins":10080,"resetsAt":null}}}`,
 			want: []snapshot.Window{

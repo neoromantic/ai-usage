@@ -3,6 +3,7 @@ package logs
 import (
 	"bufio"
 	"bytes"
+	"encoding/json"
 	"errors"
 	"io"
 	"io/fs"
@@ -77,12 +78,20 @@ func ForEachLine(path string, max int, visit func(line []byte)) (long int, err e
 // tool output neither hides the lines after it nor takes its own size in
 // memory. A squeezed line still longer than max is skipped and counted.
 func forEachReader(r io.Reader, max int, visit func(line []byte)) (long int, err error) {
+	long, _, err = ScanLines(r, max, visit, false)
+	return long, err
+}
+
+// A cached JSONL read stops before an unfinished last line. Count raw bytes
+// through every chunk, even when squeezing the line changes its length.
+func ScanLines(r io.Reader, max int, visit func([]byte), jsonLines bool) (long int, tail int64, err error) {
 	br := bufio.NewReaderSize(r, 64*1024)
 	var buf []byte
 	var sq *squeezer
 	over := false
 	for {
 		chunk, err := br.ReadSlice('\n')
+		tail += int64(len(chunk))
 		line := chunk
 		switch {
 		case over:
@@ -105,6 +114,16 @@ func forEachReader(r io.Reader, max int, visit func(line []byte)) (long int, err
 		if errors.Is(err, bufio.ErrBufferFull) {
 			continue
 		}
+		if jsonLines && errors.Is(err, io.EOF) && tail != 0 {
+			if over || !json.Valid(line) {
+				return long, tail, nil
+			}
+			// A complete JSON value without a newline counts now. It
+			// cannot be a safe append boundary until the newline arrives.
+			visit(bytes.TrimSpace(line))
+			return long, -1, nil
+		}
+		tail = 0
 		if over {
 			long++
 		} else if trimmed := bytes.TrimSpace(line); len(trimmed) > 0 {
@@ -112,10 +131,10 @@ func forEachReader(r io.Reader, max int, visit func(line []byte)) (long int, err
 		}
 		buf, sq, over = buf[:0], nil, false
 		if errors.Is(err, io.EOF) {
-			return long, nil
+			return long, 0, nil
 		}
 		if err != nil {
-			return long, err
+			return long, 0, err
 		}
 	}
 }

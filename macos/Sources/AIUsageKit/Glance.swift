@@ -89,7 +89,7 @@ public struct Verdict: Equatable, Sendable {
         guard r.team.providers.contains(where: { $0.accounts.contains { $0.subscription && $0.tightest != nil } }) else {
             kind = .none
             title = "No limits read yet"
-            subline = "Claude Code, Codex and Grok report them after first use"
+            subline = "Limits appear after you first use a supported tool"
             (shortSubline, compactTitle, compactSubline) = (subline, title, subline)
             (provider, label) = (nil, nil)
             return

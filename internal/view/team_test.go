@@ -308,3 +308,22 @@ func TestTeamTodayCountsFromLocalMidnight(t *testing.T) {
 		}
 	}
 }
+
+func TestAntigravityReadingsWithUnknownOwnersStayOnTheirDevices(t *testing.T) {
+	st, other := emptyState(), emptyState()
+	addAccount(st, "antigravity", collect.UnknownAccount, false, weekQuota(now.Add(-time.Minute), 10), 100)
+	addAccount(other, "antigravity", collect.UnknownAccount, false, weekQuota(now, 80), 300)
+	f := newFixture(t, st)
+	third := emptyState()
+	addAccount(third, "antigravity", collect.UnknownAccount, false, weekQuota(now, 50), 10)
+	r := withTeam(t, f, otherDoc(t, f.key, "d-other-device", "otherbox", now, other), otherDoc(t, f.key, "d-third-device", "otherbox", now, third))
+	if r.Cost != nil && len(r.Cost.Subscriptions) != 0 {
+		t.Fatalf("anonymous subscriptions: %+v", r.Cost.Subscriptions)
+	}
+	for label, want := range map[string]float64{"unknown": 10, "unknown on kim@otherbox": 80, "unknown on kim@otherbox third-de": 50} {
+		a := findTeamAccount(t, r, "antigravity", label)
+		if a.Quota == nil || a.Quota.Windows[0].Percent != want || len(a.Devices) != 1 {
+			t.Fatalf("%s: %+v", label, a)
+		}
+	}
+}

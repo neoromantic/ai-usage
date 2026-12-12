@@ -224,6 +224,7 @@ type Attention struct {
 }
 
 type Provider struct {
+	Models   []string `json:"models,omitempty"`
 	Provider string   `json:"provider"`
 	Status   string   `json:"status"`
 	Error    *string  `json:"error"`
@@ -564,8 +565,8 @@ type TeamAccount struct {
 	// account goes by it unless another account of the provider goes by it
 	// too; then Name is the full label.
 	Alias *string `json:"alias"`
-	// Subscription is an account with a quota of its own: Claude, Codex, and
-	// Grok. Hermes is a harness: what it spends through a login is that
+	// Subscription is an account with a quota of its own, such as Antigravity.
+	// Hermes is a harness: what it spends through a login is that
 	// login's, and its other accounts, such as API keys, have no quota.
 	Subscription bool `json:"subscription"`
 	// Current says the account is logged in on this device.

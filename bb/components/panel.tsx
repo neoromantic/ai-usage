@@ -323,8 +323,8 @@ function Facts() {
         every 15 minutes, with BB open or not. It updates itself from GitHub Releases.
       </li>
       <li>
-        · It reads the logs Claude Code, Codex, Grok and Hermes keep, and asks those tools what is
-        left of each limit. It spends none of your quota.
+        · It reads Claude Code, Codex, Grok, Antigravity and Hermes logs. Checking limits spends no
+        model tokens.
       </li>
       <li>
         · The team's machines meet on a relay, which sees tools, plans and numbers. Names, emails
@@ -347,9 +347,8 @@ function Setup({ view, job }: { view: HostView; job: JobView | null }) {
       <div className="space-y-2">
         <h1 className="text-lg font-semibold">See what your team's AI subscriptions have left</h1>
         <p className="text-sm text-muted-foreground">
-          AI Usage shows every Claude Code, Codex and Grok subscription your team shares: how much
-          of each limit is left, when it runs out at the current pace, who used it, and what it
-          costs.
+          See remaining limits and reset times for Claude Code, Codex, Grok and Antigravity. Check
+          which machines used each subscription and what it costs.
         </p>
       </div>
       <Facts />

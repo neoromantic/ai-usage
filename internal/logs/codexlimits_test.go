@@ -27,6 +27,14 @@ func TestCodexLimits(t *testing.T) {
 		want     []window
 	}{
 		{
+			name: "missing percent and zero",
+			files: map[string][]string{"sessions/20": {
+				cxLimits("2026-09-20T10:00:00Z", `{"primary":{"window_minutes":300},"secondary":{"used_percent":0,"window_minutes":10080}}`),
+			}},
+			observed: mustTime(t, "2026-09-20T10:00:00Z"),
+			want:     []window{{"7d", 0, time.Time{}}},
+		},
+		{
 			name: "resets_in_seconds",
 			files: map[string][]string{"sessions/20": {
 				cxLimits("2026-09-20T10:00:00Z", `{"primary":{"used_percent":55.5,"window_minutes":300,"resets_in_seconds":3600},"secondary":{"used_percent":1,"window_minutes":10080}}`),

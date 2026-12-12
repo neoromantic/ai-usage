@@ -153,10 +153,13 @@ func fakeHarness(mode string, args []string) int {
 	}
 	defer rec.Close()
 	seen := map[string]string{}
-	for _, k := range []string{"CLAUDE_CONFIG_DIR", "CODEX_HOME", "DISABLE_AUTOUPDATER", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"} {
+	for _, k := range []string{"CLAUDE_CONFIG_DIR", "CODEX_HOME", "GROK_HOME", "GROK_LEADER_SOCKET", "AGY_CLI_DISABLE_AUTO_UPDATE", "DISABLE_AUTOUPDATER", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"} {
 		if v, ok := os.LookupEnv(k); ok {
 			seen[k] = v
 		}
+	}
+	if mode == "quota-cli" {
+		seen["PATH"], seen["BROWSER"] = os.Getenv("PATH"), os.Getenv("BROWSER")
 	}
 	dir, _ := os.Getwd()
 	run := helperRecord{Name: filepath.Base(args[0]), Path: args[0], Args: args[1:], Env: seen, PID: os.Getpid(), Dir: dir}
@@ -182,6 +185,15 @@ func fakeHarness(mode string, args []string) int {
 		return fakeCodex(mode, rec)
 	}
 	switch mode {
+	case "quota-cli":
+		switch strings.Join(run.Args, " ") {
+		case "--help":
+			fmt.Fprintln(os.Stderr, os.Getenv("PROBE_HELP"))
+		case "usage --json":
+			fmt.Println(os.Getenv("PROBE_REPORT"))
+		default:
+			return 97
+		}
 	case "claude-ok":
 		fmt.Println(`{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty","email":" dev@example.com ","orgName":"Example","subscriptionType":"max"}`)
 	case "claude-console":

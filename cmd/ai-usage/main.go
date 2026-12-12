@@ -1,4 +1,4 @@
-// Command ai-usage collects Codex, Claude, Grok, and Hermes usage on this
+// Command ai-usage collects Codex, Claude, Grok, Antigravity, and Hermes usage on this
 // device, publishes it to the team relay, and prints the team's readings.
 package main
 

@@ -1134,6 +1134,14 @@
       ]
     },
     {
+      "provider": "antigravity",
+      "status": "skipped",
+      "error": null,
+      "homes": [],
+      "covered_since": null,
+      "accounts": []
+    },
+    {
       "provider": "hermes",
       "status": "skipped",
       "error": null,
@@ -1469,6 +1477,11 @@
             "error": null
           },
           {
+            "provider": "antigravity",
+            "status": "skipped",
+            "error": null
+          },
+          {
             "provider": "hermes",
             "status": "skipped",
             "error": null
@@ -1524,6 +1537,11 @@
           },
           {
             "provider": "grok",
+            "status": "skipped",
+            "error": null
+          },
+          {
+            "provider": "antigravity",
             "status": "skipped",
             "error": null
           },
@@ -1587,6 +1605,11 @@
             "error": null
           },
           {
+            "provider": "antigravity",
+            "status": "skipped",
+            "error": null
+          },
+          {
             "provider": "hermes",
             "status": "ok",
             "error": null
@@ -1642,6 +1665,11 @@
           },
           {
             "provider": "grok",
+            "status": "skipped",
+            "error": null
+          },
+          {
+            "provider": "antigravity",
             "status": "skipped",
             "error": null
           },
@@ -1705,6 +1733,11 @@
             "error": null
           },
           {
+            "provider": "antigravity",
+            "status": "skipped",
+            "error": null
+          },
+          {
             "provider": "hermes",
             "status": "ok",
             "error": null
@@ -1760,6 +1793,11 @@
           },
           {
             "provider": "grok",
+            "status": "skipped",
+            "error": null
+          },
+          {
+            "provider": "antigravity",
             "status": "skipped",
             "error": null
           },
@@ -1823,6 +1861,11 @@
             "error": null
           },
           {
+            "provider": "antigravity",
+            "status": "skipped",
+            "error": null
+          },
+          {
             "provider": "hermes",
             "status": "ok",
             "error": null
@@ -1878,6 +1921,11 @@
           },
           {
             "provider": "grok",
+            "status": "skipped",
+            "error": null
+          },
+          {
+            "provider": "antigravity",
             "status": "skipped",
             "error": null
           },
@@ -1941,6 +1989,11 @@
             "error": null
           },
           {
+            "provider": "antigravity",
+            "status": "skipped",
+            "error": null
+          },
+          {
             "provider": "hermes",
             "status": "skipped",
             "error": null
@@ -1996,6 +2049,11 @@
           },
           {
             "provider": "grok",
+            "status": "skipped",
+            "error": null
+          },
+          {
+            "provider": "antigravity",
             "status": "skipped",
             "error": null
           },
@@ -2059,6 +2117,11 @@
             "error": null
           },
           {
+            "provider": "antigravity",
+            "status": "skipped",
+            "error": null
+          },
+          {
             "provider": "hermes",
             "status": "ok",
             "error": null
@@ -2114,6 +2177,11 @@
           },
           {
             "provider": "grok",
+            "status": "skipped",
+            "error": null
+          },
+          {
+            "provider": "antigravity",
             "status": "skipped",
             "error": null
           },

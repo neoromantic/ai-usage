@@ -113,6 +113,7 @@ type State struct {
 
 // Source is the last health of one provider on this device.
 type Source struct {
+	Models []string `json:"models,omitempty"`
 	Status string   `json:"status"`
 	Error  string   `json:"error,omitempty"`
 	Homes  []string `json:"homes,omitempty"`
@@ -221,7 +222,8 @@ type Relay struct {
 	// NoProjectsUntil is when the relay last refused a snapshot with more
 	// than snapshot.LegacyProjects projects an account, plus a day: until
 	// then no account sends more.
-	NoProjectsUntil time.Time `json:"no_projects_until,omitzero"`
+	NoProjectsUntil    time.Time `json:"no_projects_until,omitzero"`
+	NoAntigravityUntil time.Time `json:"no_antigravity_until,omitzero"`
 }
 
 // Update is the self-update bookkeeping.
@@ -394,6 +396,7 @@ func mergeOlder(s, last *State) {
 	s.Relay.NoCostUntil = last.Relay.NoCostUntil
 	s.Relay.NoPoolUntil = last.Relay.NoPoolUntil
 	s.Relay.NoProjectsUntil = last.Relay.NoProjectsUntil
+	s.Relay.NoAntigravityUntil = last.Relay.NoAntigravityUntil
 	from := hourOf(last.LastRunAt) - 1
 	for k, sess := range s.Sessions {
 		if sess == nil {

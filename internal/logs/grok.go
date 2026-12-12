@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"maps"
 	"net/url"
@@ -19,14 +20,10 @@ import (
 	"github.com/neoromantic/ai-usage/internal/meter"
 )
 
-// readGrok sums turn_completed usage in ~/.grok/sessions/<cwd>/<id>/updates.jsonl.
-// Each prompt id counts once, as the last turn_completed for that id, in the
-// hour that line was written.
-// xAI counts cached input inside inputTokens, so cached tokens are moved out of Input.
-// Chat transcripts and prompt history stay closed.
-func readGrok(home string, since time.Time) ([]Session, HomeRead) {
-	sessions := filepath.Join(home, "sessions")
-	root, err := resolveDir(sessions)
+// Grok persists a ledger in usage.json. Older sessions only have
+// turn_completed updates. Never add the two or the ledger's running total.
+func readGrok(home string, since time.Time, cache *LogCache[grokState]) ([]Session, HomeRead) {
+	root, err := resolveDir(filepath.Join(home, "sessions"))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, HomeRead{}
 	}
@@ -35,16 +32,15 @@ func readGrok(home string, since time.Time) ([]Session, HomeRead) {
 	}
 
 	type files struct {
-		summary string
-		updates string
-		mod     time.Time
+		summary, usage, updates fs.FileInfo
+		mod                     time.Time
 	}
 	found := map[string]*files{}
 	var out []Session
 	var hr HomeRead
 	keep := func(rel string) bool {
 		name := path.Base(rel)
-		return strings.Count(rel, "/") == 2 && (name == "summary.json" || name == "updates.jsonl")
+		return strings.Count(rel, "/") == 2 && (name == "summary.json" || name == "usage.json" || name == "updates.jsonl")
 	}
 	walkLogs(root, &hr.Unreadable, keep, func(file, _ string, info fs.FileInfo) {
 		dir := filepath.Dir(file)
@@ -58,9 +54,11 @@ func readGrok(home string, since time.Time) ([]Session, HomeRead) {
 		}
 		switch info.Name() {
 		case "summary.json":
-			slot.summary = file
+			slot.summary = info
+		case "usage.json":
+			slot.usage = info
 		case "updates.jsonl":
-			slot.updates = file
+			slot.updates = info
 		}
 	})
 
@@ -69,97 +67,157 @@ func readGrok(home string, since time.Time) ([]Session, HomeRead) {
 		if !freshEnough(slot.mod, since) {
 			continue
 		}
+		read := func(info fs.FileInfo) (g grokState) {
+			if info != nil {
+				_, err := cache.Read(filepath.Join(dir, info.Name()), info, &g, func(r io.Reader) (int64, error) {
+					return g.read(info.Name(), r)
+				})
+				hr.add(g.Bad, g.Long, err)
+			}
+			return g
+		}
+		summary, usage := read(slot.summary), read(slot.usage)
+		if len(usage.Turns) == 0 {
+			usage = read(slot.updates)
+		}
 		sess := Session{
-			ID:      filepath.Base(dir),
-			Project: decodeGrokPath(filepath.Base(filepath.Dir(dir))),
+			ID:      cmp.Or(summary.ID, usage.ID, filepath.Base(dir)),
+			Project: cmp.Or(summary.Project, decodeGrokPath(filepath.Base(filepath.Dir(dir)))),
 			Updated: slot.mod.UTC(),
 		}
-		if slot.summary != "" {
-			id, project, bad, err := parseGrokSummary(slot.summary)
-			hr.add(bad, 0, err)
-			if err == nil {
-				sess.ID = cmp.Or(id, sess.ID)
-				sess.Project = cmp.Or(project, sess.Project)
+		for _, turn := range usage.Turns {
+			// Grok copies the parent's ledger, including completion times.
+			if turn.At.Before(summary.Forked) {
+				continue
 			}
-		}
-		if slot.updates != "" {
-			tok, hours, bad, long, err := parseGrokUpdates(slot.updates)
-			hr.add(bad, long, err)
-			sess.Tokens, sess.Hours = tok, hours
+			sess.Tokens = sess.Tokens.Add(turn.Tokens)
+			sess.Hours.Add(turn.At, meter.FromTokens(turn.Tokens))
+			for _, model := range turn.Models {
+				sess.models.add(model)
+			}
+			if turn.Incomplete {
+				hr.Incomplete++
+			}
 		}
 		out = append(out, sess)
 	}
 	return out, hr
 }
 
-func parseGrokSummary(path string) (id, project string, malformed int, err error) {
-	body, err := os.ReadFile(path)
+type grokState struct {
+	ID, Project     string
+	Forked          time.Time
+	Turns           map[string]grokTurn
+	Anon, Bad, Long int
+}
+
+type grokTurn struct {
+	Tokens     Tokens
+	At         time.Time
+	Models     modelNames
+	Incomplete bool
+}
+
+type grokUsage struct {
+	InputTokens, OutputTokens, CachedReadTokens, CacheCreationTokens int64
+	PrimaryModelID                                                   string
+	ModelUsage                                                       map[string]struct{}
+	UsageIsIncomplete                                                bool
+}
+
+func (u grokUsage) turn(at time.Time) grokTurn {
+	var models modelNames
+	models.add(u.PrimaryModelID)
+	for model := range u.ModelUsage {
+		models.add(model)
+	}
+	// xAI includes cache reads in input, and reasoning in output.
+	return grokTurn{At: at, Models: models, Incomplete: u.UsageIsIncomplete, Tokens: Tokens{
+		Input: max(u.InputTokens-u.CachedReadTokens, 0), Output: u.OutputTokens,
+		CacheRead: u.CachedReadTokens, CacheWrite: u.CacheCreationTokens,
+	}}
+}
+
+func (g *grokState) read(name string, r io.Reader) (int64, error) {
+	if name == "updates.jsonl" {
+		if g.Turns == nil {
+			g.Turns = map[string]grokTurn{}
+		}
+		long, tail, err := ScanLines(r, maxLineBytes, g.update, true)
+		g.Long += long
+		return tail, err
+	}
+	body, err := io.ReadAll(r)
 	if err != nil {
-		return "", "", 0, err
+		return -1, err
+	}
+	if name == "summary.json" {
+		var doc struct {
+			Info    struct{ ID, Cwd string }
+			Created any    `json:"created_at"`
+			Parent  string `json:"parent_session_id"`
+			Kind    string `json:"session_kind"`
+		}
+		if json.Unmarshal(body, &doc) != nil {
+			g.Bad++
+		} else {
+			g.ID, g.Project = doc.Info.ID, strings.TrimSpace(doc.Info.Cwd)
+			if doc.Kind == "fork" || doc.Parent != "" {
+				g.Forked = looseTime(doc.Created)
+			}
+		}
+		return -1, nil
 	}
 	var doc struct {
-		Info struct {
-			ID  string `json:"id"`
-			Cwd string `json:"cwd"`
-		} `json:"info"`
+		SessionID string
+		Turns     []struct {
+			grokUsage
+			EndedAt string
+		}
 	}
-	if json.Unmarshal(body, &doc) != nil {
-		return "", "", 1, nil
+	if json.Unmarshal(body, &doc) != nil || doc.Turns == nil {
+		g.Bad++
+		return -1, nil
 	}
-	return doc.Info.ID, strings.TrimSpace(doc.Info.Cwd), 0, nil
+	g.ID, g.Turns = doc.SessionID, make(map[string]grokTurn, len(doc.Turns))
+	for i, turn := range doc.Turns {
+		g.Turns[fmt.Sprint(i)] = turn.turn(parseTime(turn.EndedAt))
+	}
+	return -1, nil
 }
 
-// grokTurn is the usage of one prompt and when it was reported.
-type grokTurn struct {
-	tokens Tokens
-	at     time.Time
-}
-
-// parseGrokUpdates sums the turns of an updates.jsonl. It returns their
-// tokens and hours, how many lines were malformed, how many were too long to
-// read, and why the file could not be read.
-func parseGrokUpdates(path string) (total Tokens, hours meter.Hours, malformed, long int, err error) {
-	latest := map[string]grokTurn{}
-	var order []string
-	var anon int
-	long, err = ForEachLine(path, maxLineBytes, func(line []byte) {
-		if !bytes.Contains(line, []byte(`"turn_completed"`)) {
-			return
-		}
-		var row grokLine
-		if json.Unmarshal(line, &row) != nil {
-			malformed++
-			return
-		}
-		if row.Params.Update.SessionUpdate != "turn_completed" || row.Params.Update.Usage == nil {
-			return
-		}
-		usage := row.Params.Update.Usage
-		prompt := row.Params.Update.PromptID
-		if prompt == "" {
-			anon++
-			prompt = fmt.Sprintf("#%d", anon)
-		}
-		at := looseTime(row.Timestamp)
-		if prev, ok := latest[prompt]; !ok {
-			order = append(order, prompt)
-		} else if at.IsZero() {
-			at = prev.at
-		}
-		input := max(usage.InputTokens-usage.CachedReadTokens, 0)
-		latest[prompt] = grokTurn{at: at, tokens: Tokens{
-			Input:      input,
-			Output:     usage.OutputTokens,
-			CacheRead:  usage.CachedReadTokens,
-			CacheWrite: usage.CacheCreationTokens,
-		}}
-	})
-	for _, prompt := range order {
-		last := latest[prompt]
-		total = total.Add(last.tokens)
-		hours.Add(last.at, meter.FromTokens(last.tokens))
+func (g *grokState) update(line []byte) {
+	if !bytes.Contains(line, []byte(`"turn_completed"`)) {
+		return
 	}
-	return total, hours, malformed, long, err
+	var row struct {
+		Timestamp any
+		Params    struct {
+			Update struct {
+				SessionUpdate string
+				PromptID      string `json:"prompt_id"`
+				Usage         *grokUsage
+			}
+		}
+	}
+	if json.Unmarshal(line, &row) != nil {
+		g.Bad++
+		return
+	}
+	u := row.Params.Update
+	if u.SessionUpdate != "turn_completed" || u.Usage == nil {
+		return
+	}
+	prompt := u.PromptID
+	if prompt == "" {
+		g.Anon++
+		prompt = fmt.Sprintf("#%d", g.Anon)
+	}
+	at := looseTime(row.Timestamp)
+	if at.IsZero() {
+		at = g.Turns[prompt].At
+	}
+	g.Turns[prompt] = u.Usage.turn(at)
 }
 
 func decodeGrokPath(enc string) string {
@@ -168,20 +226,4 @@ func decodeGrokPath(enc string) string {
 		return enc
 	}
 	return dec
-}
-
-type grokLine struct {
-	Timestamp any `json:"timestamp"`
-	Params    struct {
-		Update struct {
-			SessionUpdate string `json:"sessionUpdate"`
-			PromptID      string `json:"prompt_id"`
-			Usage         *struct {
-				InputTokens         int64 `json:"inputTokens"`
-				OutputTokens        int64 `json:"outputTokens"`
-				CachedReadTokens    int64 `json:"cachedReadTokens"`
-				CacheCreationTokens int64 `json:"cacheCreationTokens"`
-			} `json:"usage"`
-		} `json:"update"`
-	} `json:"params"`
 }

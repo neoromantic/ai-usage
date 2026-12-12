@@ -1,0 +1,667 @@
+{
+  "schema_version": 4,
+  "generated_at": "2026-09-24T13:40:00Z",
+  "collector": {
+    "version": "v0.15.0",
+    "device": "d-demo-orbit",
+    "device_label": "orbit",
+    "os_user": "mira",
+    "name": "mira@orbit",
+    "team": "ugarfmfxwqrf74yfe7qppt32dy3uf5rs",
+    "last_run_at": "2026-09-24T13:37:00Z",
+    "last_success_at": "2026-09-24T13:37:00Z",
+    "last_error": null,
+    "last_error_at": null,
+    "relay": {
+      "url": "https://relay.example.com",
+      "last_push_at": "2026-09-24T13:37:00Z",
+      "last_pull_at": "2026-09-24T13:37:00Z",
+      "pending": false,
+      "last_error": null
+    },
+    "schedule": {
+      "registered": true,
+      "foreground": false,
+      "error": null
+    },
+    "update": {
+      "checked_at": "2026-09-24T11:37:00Z",
+      "latest": "v0.15.0",
+      "staged": null,
+      "error": null,
+      "method": "self",
+      "command": null
+    },
+    "health": [
+      {
+        "item": "collection",
+        "status": "ok",
+        "state": "ok",
+        "at": "2026-09-24T13:37:00Z",
+        "release": null
+      },
+      {
+        "item": "relay",
+        "status": "ok",
+        "state": "ok",
+        "at": "2026-09-24T13:37:00Z",
+        "release": null
+      },
+      {
+        "item": "update",
+        "status": "ok",
+        "state": "ok",
+        "at": "2026-09-24T11:37:00Z",
+        "release": null
+      }
+    ]
+  },
+  "attention": [],
+  "providers": [
+    {
+      "provider": "claude",
+      "status": "skipped",
+      "error": null,
+      "homes": [],
+      "covered_since": null,
+      "accounts": []
+    },
+    {
+      "provider": "codex",
+      "status": "skipped",
+      "error": null,
+      "homes": [],
+      "covered_since": null,
+      "accounts": []
+    },
+    {
+      "provider": "grok",
+      "status": "skipped",
+      "error": null,
+      "homes": [],
+      "covered_since": null,
+      "accounts": []
+    },
+    {
+      "models": [
+        "gemini-flash",
+        "gemini-pro"
+      ],
+      "provider": "antigravity",
+      "status": "ok",
+      "error": null,
+      "homes": [
+        "/Users/mira/.gemini"
+      ],
+      "covered_since": "2026-09-18T07:00:00Z",
+      "accounts": [
+        {
+          "label": "unknown",
+          "name": "unknown",
+          "current": false,
+          "plan": null,
+          "state": "ok",
+          "quota": {
+            "observed_at": "2026-09-24T13:37:00Z",
+            "age_seconds": 180,
+            "stale": false,
+            "source": "harness",
+            "windows": [
+              {
+                "name": "5h Gemini Models",
+                "percent": 37,
+                "resets_at": "2026-09-24T15:40:00Z",
+                "minutes": 300,
+                "main": false,
+                "limits": false,
+                "observed_at": "2026-09-24T13:37:00Z",
+                "stale": false,
+                "reset": false,
+                "state": "ok",
+                "forecast": {
+                  "percent": 63,
+                  "elapsed": 0.59,
+                  "runs_out_at": null,
+                  "basis": "window",
+                  "pace": 12.54237288135593
+                }
+              },
+              {
+                "name": "7d Gemini Models",
+                "percent": 59,
+                "resets_at": "2026-09-26T13:40:00Z",
+                "minutes": 10080,
+                "main": true,
+                "limits": true,
+                "observed_at": "2026-09-24T13:37:00Z",
+                "stale": false,
+                "reset": false,
+                "state": "ok",
+                "forecast": {
+                  "percent": 83,
+                  "elapsed": 0.7139880952380953,
+                  "runs_out_at": null,
+                  "basis": "window",
+                  "pace": 0.49187161317215505
+                }
+              },
+              {
+                "name": "5h Claude and GPT models",
+                "percent": 18,
+                "resets_at": "2026-09-24T16:40:00Z",
+                "minutes": 300,
+                "main": false,
+                "limits": false,
+                "observed_at": "2026-09-24T13:37:00Z",
+                "stale": false,
+                "reset": false,
+                "state": "under",
+                "forecast": {
+                  "percent": 46,
+                  "elapsed": 0.39,
+                  "runs_out_at": null,
+                  "basis": "window",
+                  "pace": 9.230769230769232
+                }
+              },
+              {
+                "name": "7d Claude and GPT models",
+                "percent": 24,
+                "resets_at": "2026-09-26T13:40:00Z",
+                "minutes": 10080,
+                "main": false,
+                "limits": false,
+                "observed_at": "2026-09-24T13:37:00Z",
+                "stale": false,
+                "reset": false,
+                "state": "under",
+                "forecast": {
+                  "percent": 34,
+                  "elapsed": 0.7139880952380953,
+                  "runs_out_at": null,
+                  "basis": "window",
+                  "pace": 0.20008336807002916
+                }
+              }
+            ]
+          },
+          "link": null,
+          "sessions": 7,
+          "tokens": {
+            "input": 589350,
+            "output": 157131,
+            "cache_read": 2292043,
+            "cache_write": 0
+          },
+          "usage": {
+            "today": 131702,
+            "7d": 746481,
+            "30d": 746481,
+            "90d": 746481
+          },
+          "days": [
+            131702,
+            112872,
+            117311,
+            112531,
+            45835,
+            65988,
+            160242
+          ],
+          "burn": {
+            "today": 536077,
+            "7d": 3038524,
+            "30d": 3038524,
+            "90d": 3038524
+          },
+          "fresh": {
+            "today": 131702,
+            "7d": 746481,
+            "30d": 746481,
+            "90d": 746481
+          },
+          "burn_days": [
+            536077,
+            459437,
+            477507,
+            458051,
+            186584,
+            268618,
+            652250
+          ],
+          "linked_usage": [],
+          "last_active_at": "2026-09-24T13:20:00Z",
+          "projects": [
+            {
+              "path": "/Users/mira/src/orbit",
+              "folders": 1,
+              "sessions": 7,
+              "tokens": {
+                "input": 589350,
+                "output": 157131,
+                "cache_read": 2292043,
+                "cache_write": 0
+              },
+              "usage": {
+                "today": 131702,
+                "7d": 746481,
+                "30d": 746481,
+                "90d": 746481
+              },
+              "burn": {
+                "today": 536077,
+                "7d": 3038524,
+                "30d": 3038524,
+                "90d": 3038524
+              },
+              "fresh": {
+                "today": 131702,
+                "7d": 746481,
+                "30d": 746481,
+                "90d": 746481
+              },
+              "active_sessions": {
+                "today": 1,
+                "7d": 7,
+                "30d": 7,
+                "90d": 7
+              },
+              "last_active_at": "2026-09-24T13:20:00Z"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "provider": "hermes",
+      "status": "skipped",
+      "error": null,
+      "homes": [],
+      "covered_since": null,
+      "accounts": []
+    }
+  ],
+  "projects": [
+    {
+      "path": "/Users/mira/src/orbit",
+      "folders": 1,
+      "sessions": 7,
+      "tokens": {
+        "input": 589350,
+        "output": 157131,
+        "cache_read": 2292043,
+        "cache_write": 0
+      },
+      "usage": {
+        "today": 131702,
+        "7d": 746481,
+        "30d": 746481,
+        "90d": 746481
+      },
+      "burn": {
+        "today": 536077,
+        "7d": 3038524,
+        "30d": 3038524,
+        "90d": 3038524
+      },
+      "fresh": {
+        "today": 131702,
+        "7d": 746481,
+        "30d": 746481,
+        "90d": 746481
+      },
+      "active_sessions": {
+        "today": 1,
+        "7d": 7,
+        "30d": 7,
+        "90d": 7
+      },
+      "providers": [
+        "antigravity"
+      ],
+      "last_active_at": "2026-09-24T13:20:00Z"
+    }
+  ],
+  "team": {
+    "pulled_at": null,
+    "latest_version": "v0.15.0",
+    "estimated": false,
+    "held_back_by": [],
+    "estimated_reason": null,
+    "cycles_held_back_by": [],
+    "cycles_reason": null,
+    "today_local": true,
+    "devices": [
+      {
+        "device": "d-demo-orbit",
+        "label": "orbit",
+        "os_user": "mira",
+        "name": "mira@orbit",
+        "this_device": true,
+        "collector_version": "v0.15.0",
+        "collected_at": "2026-09-24T13:37:00Z",
+        "age_seconds": 180,
+        "last_success_at": "2026-09-24T13:37:00Z",
+        "last_error": null,
+        "last_error_at": null,
+        "update_error": null,
+        "sources": [
+          {
+            "provider": "claude",
+            "status": "skipped",
+            "error": null
+          },
+          {
+            "provider": "codex",
+            "status": "skipped",
+            "error": null
+          },
+          {
+            "provider": "grok",
+            "status": "skipped",
+            "error": null
+          },
+          {
+            "provider": "antigravity",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "provider": "hermes",
+            "status": "skipped",
+            "error": null
+          }
+        ],
+        "error": null,
+        "silent": false,
+        "old": false,
+        "behind_since": null,
+        "not_updating": false,
+        "usage": {
+          "today": 131702,
+          "7d": 746481,
+          "30d": 746481,
+          "90d": 746481
+        },
+        "burn": {
+          "today": 536077,
+          "7d": 3038524,
+          "30d": 3038524,
+          "90d": 3038524
+        },
+        "burn_estimated": false,
+        "gap": null,
+        "replaced_by": null,
+        "note": null,
+        "limitations": [],
+        "pooled": []
+      }
+    ],
+    "providers": [
+      {
+        "provider": "antigravity",
+        "accounts": [
+          {
+            "label": "unknown",
+            "name": "unknown",
+            "alias": null,
+            "subscription": true,
+            "current": false,
+            "devices": [
+              "mira@orbit"
+            ],
+            "plan": null,
+            "state": "ok",
+            "quota": {
+              "observed_at": "2026-09-24T13:37:00Z",
+              "age_seconds": 180,
+              "stale": false,
+              "device": "mira@orbit",
+              "device_id": "d-demo-orbit",
+              "windows": [
+                {
+                  "name": "5h Gemini Models",
+                  "percent": 37,
+                  "resets_at": "2026-09-24T15:40:00Z",
+                  "minutes": 300,
+                  "main": false,
+                  "limits": false,
+                  "observed_at": "2026-09-24T13:37:00Z",
+                  "stale": false,
+                  "reset": false,
+                  "state": "ok",
+                  "forecast": {
+                    "percent": 63,
+                    "elapsed": 0.59,
+                    "runs_out_at": null,
+                    "basis": "window",
+                    "pace": 12.54237288135593
+                  }
+                },
+                {
+                  "name": "7d Gemini Models",
+                  "percent": 59,
+                  "resets_at": "2026-09-26T13:40:00Z",
+                  "minutes": 10080,
+                  "main": true,
+                  "limits": true,
+                  "observed_at": "2026-09-24T13:37:00Z",
+                  "stale": false,
+                  "reset": false,
+                  "state": "ok",
+                  "forecast": {
+                    "percent": 83,
+                    "elapsed": 0.7139880952380953,
+                    "runs_out_at": null,
+                    "basis": "window",
+                    "pace": 0.49187161317215505
+                  }
+                },
+                {
+                  "name": "5h Claude and GPT models",
+                  "percent": 18,
+                  "resets_at": "2026-09-24T16:40:00Z",
+                  "minutes": 300,
+                  "main": false,
+                  "limits": false,
+                  "observed_at": "2026-09-24T13:37:00Z",
+                  "stale": false,
+                  "reset": false,
+                  "state": "under",
+                  "forecast": {
+                    "percent": 46,
+                    "elapsed": 0.39,
+                    "runs_out_at": null,
+                    "basis": "window",
+                    "pace": 9.230769230769232
+                  }
+                },
+                {
+                  "name": "7d Claude and GPT models",
+                  "percent": 24,
+                  "resets_at": "2026-09-26T13:40:00Z",
+                  "minutes": 10080,
+                  "main": false,
+                  "limits": false,
+                  "observed_at": "2026-09-24T13:37:00Z",
+                  "stale": false,
+                  "reset": false,
+                  "state": "under",
+                  "forecast": {
+                    "percent": 34,
+                    "elapsed": 0.7139880952380953,
+                    "runs_out_at": null,
+                    "basis": "window",
+                    "pace": 0.20008336807002916
+                  }
+                }
+              ]
+            },
+            "link": null,
+            "sessions": 7,
+            "tokens": {
+              "input": 589350,
+              "output": 157131,
+              "cache_read": 2292043,
+              "cache_write": 0
+            },
+            "usage": {
+              "today": 131702,
+              "7d": 746481,
+              "30d": 746481,
+              "90d": 746481
+            },
+            "users": 1,
+            "busiest": "mira@orbit",
+            "last_active_at": "2026-09-24T13:20:00Z",
+            "per_device": [
+              {
+                "device": "mira@orbit",
+                "device_id": "d-demo-orbit",
+                "current": false,
+                "sessions": 7,
+                "tokens": {
+                  "input": 589350,
+                  "output": 157131,
+                  "cache_read": 2292043,
+                  "cache_write": 0
+                },
+                "usage": {
+                  "today": 131702,
+                  "7d": 746481,
+                  "30d": 746481,
+                  "90d": 746481
+                },
+                "burn": {
+                  "today": 536077,
+                  "7d": 3038524,
+                  "30d": 3038524,
+                  "90d": 3038524
+                },
+                "last_active_at": "2026-09-24T13:20:00Z"
+              }
+            ],
+            "linked_usage": [],
+            "burn": {
+              "today": 536077,
+              "7d": 3038524,
+              "30d": 3038524,
+              "90d": 3038524
+            },
+            "burn_estimated": false,
+            "no_reading": null,
+            "outside": null,
+            "pool_rise": null,
+            "utilization": []
+          }
+        ]
+      }
+    ],
+    "matrix": {
+      "columns": [
+        {
+          "provider": "antigravity",
+          "label": "unknown",
+          "name": "unknown",
+          "no_quota": false,
+          "state": "ok",
+          "percent": 59,
+          "usage": {
+            "today": 131702,
+            "7d": 746481,
+            "30d": 746481,
+            "90d": 746481
+          },
+          "window_tokens": 549471,
+          "burn": {
+            "today": 536077,
+            "7d": 3038524,
+            "30d": 3038524,
+            "90d": 3038524
+          },
+          "window_burn": 2236602,
+          "window_start": "2026-09-19T13:40:00Z"
+        }
+      ],
+      "rows": [
+        {
+          "device": "mira@orbit",
+          "device_id": "d-demo-orbit",
+          "cells": [
+            {
+              "usage": {
+                "today": 131702,
+                "7d": 746481,
+                "30d": 746481,
+                "90d": 746481
+              },
+              "window_tokens": 549471,
+              "share": {
+                "today": 100,
+                "7d": 100,
+                "30d": 100,
+                "90d": 100
+              },
+              "burn": {
+                "today": 536077,
+                "7d": 3038524,
+                "30d": 3038524,
+                "90d": 3038524
+              },
+              "window_burn": 2236602,
+              "burn_share": {
+                "today": 100,
+                "7d": 100,
+                "30d": 100,
+                "90d": 100
+              }
+            }
+          ],
+          "usage": {
+            "today": 131702,
+            "7d": 746481,
+            "30d": 746481,
+            "90d": 746481
+          },
+          "share": {
+            "today": 100,
+            "7d": 100,
+            "30d": 100,
+            "90d": 100
+          },
+          "burn": {
+            "today": 536077,
+            "7d": 3038524,
+            "30d": 3038524,
+            "90d": 3038524
+          },
+          "burn_share": {
+            "today": 100,
+            "7d": 100,
+            "30d": 100,
+            "90d": 100
+          },
+          "burn_estimated": false
+        }
+      ]
+    }
+  },
+  "cost": {
+    "currency": "USD",
+    "total_usd": 0,
+    "without_price": 0,
+    "used_usd": null,
+    "used_pct": null,
+    "unused_usd": null,
+    "used_estimated": false,
+    "next_charge": null,
+    "prices": {
+      "updated": "2026-11-03",
+      "source": "built in"
+    },
+    "subscriptions": [],
+    "devices": [],
+    "questions": [],
+    "events": []
+  }
+}

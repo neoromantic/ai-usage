@@ -102,6 +102,9 @@ func WeightsOf(provider, label string) Weights {
 		return codexWeights
 	case "grok":
 		return grokWeights
+	case "antigravity":
+		// A group may cover several models. There is no single price ratio.
+		return Weights{Output: 1, CacheRead: 1, CacheWrite: 1, CacheWrite1h: 1}
 	case "hermes":
 		l := strings.ToLower(label)
 		has := func(words ...string) bool {

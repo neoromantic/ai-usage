@@ -104,3 +104,20 @@ func TestRememberEnvKeepsClaudeConfigDirVerbatim(t *testing.T) {
 		}
 	}
 }
+
+func TestDiscoverAntigravityDoesNotClaimGeminiCLI(t *testing.T) {
+	user, other := t.TempDir(), t.TempDir()
+	home := filepath.Join(user, ".gemini")
+	mkdirs(t, filepath.Join(home, "tmp"), filepath.Join(other, "antigravity-acp"))
+	remembered := map[string][]string{"antigravity": {other}}
+	find := func() []string {
+		return Discover(user, func(string) string { return "" }, remembered)["antigravity"]
+	}
+	if got := find(); !reflect.DeepEqual(got, []string{other}) {
+		t.Fatalf("Gemini only: %q", got)
+	}
+	mkdirs(t, filepath.Join(home, "antigravity-cli"))
+	if got := find(); !reflect.DeepEqual(got, []string{home, other}) {
+		t.Fatalf("Antigravity: %q", got)
+	}
+}

@@ -103,6 +103,7 @@ func (j joinedErrors) Unwrap() []error { return j }
 // Env is how probes reach the outside world. Tests replace it. A zero
 // Command, LookPath, Environ, Now or Timeout means the real thing.
 type Env struct {
+	run *run
 	// Command builds a command. It defaults to exec.CommandContext.
 	Command func(ctx context.Context, name string, args ...string) *exec.Cmd
 	// LookPath finds a harness binary.
@@ -149,6 +150,9 @@ func DefaultEnv() Env {
 func DefaultHome(userHome, provider string) string {
 	if userHome == "" {
 		return ""
+	}
+	if provider == "antigravity" {
+		return filepath.Join(userHome, ".gemini")
 	}
 	return filepath.Join(userHome, "."+provider)
 }

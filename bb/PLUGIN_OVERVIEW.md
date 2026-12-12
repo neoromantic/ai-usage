@@ -1,4 +1,4 @@
-AI Usage shows every Claude Code, Codex and Grok subscription your team shares, on a page in BB: how much of each limit is left, when it runs out at the current pace, which machine used it, and what the subscriptions cost a month. The numbers come from ai-usage, an open-source collector that runs on each of your team's machines.
+AI Usage shows remaining limits for Claude Code, Codex, Grok and Antigravity in BB. See when each limit resets, which machines used it and what known subscriptions cost a month. The numbers come from ai-usage, an open-source collector that runs on each of your team's machines.
 
 ## What you get
 
@@ -30,7 +30,7 @@ ai-usage also sends its author usage stats, through PostHog: how often it runs, 
 ## Good to know
 
 - Removing the plugin leaves ai-usage collecting. Settings → AI Usage → Remove ai-usage takes it off a machine first.
-- ai-usage reads Claude Code, Codex, Grok and Hermes. BB's Cursor, OpenCode and Pi agents are not counted.
+- ai-usage reads Claude Code, Codex, Grok, Antigravity and Hermes. Antigravity quotas stay separate per device because its CLI reports no account name. BB's Cursor, OpenCode and Pi agents are not counted.
 - Sessions that BB's Account Pooler routes count for the login of the folder that holds their logs, which may not be the account that served them. Such a machine is marked "Account Pooler" on the page. A machine that runs only pooled Claude Code is marked after a run inside a BB thread.
 - Anything that runs in this BB as you, agents included, can read the team report through this plugin and ask it for the team key, as it can read ai-usage's own files. The plugin answers no other plugin, keeps no copy of the key, and logs neither the key nor the report.
 - Clocks in the report are in the time zone of the machine BB runs on.

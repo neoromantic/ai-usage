@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/neoromantic/ai-usage/internal/logs"
 	"github.com/neoromantic/ai-usage/internal/probe"
 	"github.com/neoromantic/ai-usage/internal/snapshot"
 	"github.com/neoromantic/ai-usage/internal/state"
@@ -43,8 +44,10 @@ func Discover(userHome string, getenv func(string) string, remembered map[string
 		if def != "" {
 			cands = append(cands, def)
 		}
-		if v := getenv(homeEnv[p]); v != "" {
-			cands = append(cands, v)
+		if name := homeEnv[p]; name != "" {
+			if v := getenv(name); v != "" {
+				cands = append(cands, v)
+			}
 		}
 		cands = append(cands, remembered[p]...)
 		cands = append(cands, managedHomes(p, userHome, getenv)...)
@@ -57,6 +60,12 @@ func Discover(userHome string, getenv func(string) string, remembered map[string
 				c = abs
 			}
 			c = filepath.Clean(c)
+			if p == "antigravity" && !slices.ContainsFunc(logs.AntigravityRoots, func(root string) bool {
+				st, err := os.Stat(filepath.Join(c, root))
+				return err == nil && st.IsDir()
+			}) {
+				continue
+			}
 			for _, h := range append([]string{c}, profileHomes(p, c)...) {
 				if info, err := os.Stat(h); err == nil && info.IsDir() {
 					found[h] = true

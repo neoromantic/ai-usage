@@ -11,7 +11,7 @@ Conventions:
 - Lists are `[]` when empty, never `null`.
 - Percentages run from 0 to 100, except a forecast, which can pass 100.
 - `tokens` has the four counts the tools record over the last 90 days. `usage`, `days`, and `window_tokens` count input plus output tokens only, cache left out.
-- `burn`, `burn_days`, and `window_burn` count weighted tokens: every kind of token, each weighed by what the provider's API charges for it against an input token. Claude weighs output 5, a cache read 0.1, and a cache write 1.25, or 2 when it is kept an hour; Codex weighs output 8 and a cache read 0.1; Grok weighs output 5 and a cache read 0.25. A cache write counts as input where a provider does not price it apart. A Hermes call takes the weights of the provider its account is named after, and Claude's when it names none. Weighted tokens are a proxy for how much quota a session uses, not the provider's quota formula. The console shows them, as `M weighted tokens`. `fresh` counts input, cache writes, and output, unweighted.
+- `burn`, `burn_days`, and `window_burn` count weighted tokens: every kind of token, each weighed by what the provider's API charges for it against an input token. Claude weighs output 5, a cache read 0.1, and a cache write 1.25, or 2 when it is kept an hour; Codex weighs output 8 and a cache read 0.1; Grok weighs output 5 and a cache read 0.25. Antigravity gives each kind weight 1 because its model groups have different prices. A cache write counts as input where a provider does not price it apart. A Hermes call takes the weights of the provider its account is named after, and Claude's when it names none. Weighted tokens are a proxy for how much quota a session uses, not the provider's quota formula. The console shows them, as `M weighted tokens`. `fresh` counts input, cache writes, and output, unweighted.
 - Periods. Team objects count UTC days, as devices send them: a `usage` or a team object's `burn` has four periods, each ending with the report's UTC day: `today`, `7d`, `30d`, and `90d`, the last that many UTC days up to and including it, and `days` are UTC days. While the team's `today_local` is `true`, a team object's `today` is instead the hours since local midnight, in the time zone of the machine that made the report, from the hours each device sends; `7d`, `30d`, and `90d` stay UTC days. This device's own accounts and projects count their `burn`, `fresh`, and `active_sessions` in local periods: `today` is the hours since local midnight, and `7d`, `30d`, and `90d` the last 168, 720, and 2160 hours, ending with the current hour; their `burn_days` are local days. So this device's own numbers can differ from its row in the team's, but for `today` while `today_local` is `true`.
 - A `state` is one of `out`, `over`, `tight`, `ok`, `under`, and `unknown`; see [states](#states).
 
@@ -23,7 +23,7 @@ Conventions:
 | `generated_at` | time | when the report was made |
 | `collector` | object | this collector's health; see [collector](#collector) |
 | `attention` | list | what needs attention now, most urgent first; see [attention](#attention) |
-| `providers` | list | one entry each for `claude`, `codex`, `grok`, and `hermes`, in that order; see [providers](#providers) |
+| `providers` | list | one entry each for `claude`, `codex`, `grok`, `antigravity`, and `hermes`, in that order; see [providers](#providers) |
 | `projects` | list | this device's projects over every account, most weighted tokens in the last 7 days first; see [projects](#projects) |
 | `team` | object | every device in the team, this one included; see [team](#team) |
 | `cost` | object | what the team's subscriptions cost a month, and who used it; see [cost](#cost). `null` in a report saved by a release before v0.10.0 |
@@ -132,10 +132,11 @@ A window is one with `limits`: the account's main one, or one that limits it mor
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `provider` | string | `claude`, `codex`, `grok`, or `hermes` |
+| `provider` | string | `claude`, `codex`, `grok`, `antigravity`, or `hermes` |
 | `status` | string | `ok`; `partial` when something failed but some data was read; `error` when nothing could be read; `skipped` when the tool is not installed |
 | `error` | string | what failed, joined with `; `, then what keeps an account from a quota reading without failing the run, such as a Claude Code too old to cache the usage or a Grok log with no credit usage yet, which leaves `status` `ok` |
 | `homes` | list of strings | the data folders read |
+| `models` | list of strings | distinct model names in the logs read on this device, sorted and omitted when unknown. These names stay local |
 | `covered_since` | time | the start of the first hour this device's ledger holds the tool's tokens for; `null` when it holds none. Before it the report knows nothing of them, so a `90d` that starts earlier counts less than was spent. Claude Code deletes its transcripts after 30 days unless `cleanupPeriodDays` says otherwise |
 | `accounts` | list | every account seen on this device for this tool; see below |
 
@@ -164,6 +165,8 @@ An account is one login. After you switch accounts, the previous one stays, with
 | `projects` | list | `{path, folders, sessions, tokens, usage, burn, fresh, active_sessions, last_active_at}` per project, this account's part only, most weighted tokens first; see [projects](#projects) |
 
 A Hermes account is named after the billing provider it used, such as `openai-codex`, `xai-oauth`, `anthropic`, or `openrouter`. Its tokens include Hermes' auxiliary calls, such as title generation, compression, and vision, under the provider each call billed. An auxiliary call on a fallback route, which Hermes records with no provider, goes to the `unknown` account.
+
+Antigravity's [quota command](collection.md#antigravity) reports model groups without a login or subscription price. Its local account is `unknown`. The team view keeps readings from different devices separate.
 
 A session's tokens go to the account logged in to the home it was read from. Codex's `homes` include the per-account homes Orca keeps under its app data folder (`codex-accounts/<id>/home`); one with nobody logged in adds no account. Orca links each rollout file into `~/.codex` and every account's home, so such a file is read once. Its tokens go to the one account, among those logged in to the homes that hold the file, whose current quota reading has its longest window resetting within a minute of the reset time the session last recorded. When no account matches, or several do, they go to the account in the first of those homes, `~/.codex` first. A session from an earlier week cannot be matched this way; a collector running every 15 minutes matches sessions while they run.
 
@@ -327,7 +330,7 @@ A team account. Each provider's accounts are in the order the report lists them:
 | `label` | string | the account label |
 | `name` | string | its short name, as for a device's account |
 | `alias` | string | the name the team gave it with `ai-usage alias`: the newest one any device set, `null` when there is none or it was cleared |
-| `subscription` | bool | an account with a quota of its own: every Claude, Codex, and Grok account. Hermes is a tool, not a subscription: what it spends through a login is that login's use, and its other accounts, such as API keys, have no quota |
+| `subscription` | bool | an account with a quota of its own: every Claude, Codex, Grok, and Antigravity account. Hermes is a tool, not a subscription: what it spends through a login is that login's use, and its other accounts, such as API keys, have no quota |
 | `current` | bool | the account is logged in on this device |
 | `devices` | list of strings | the devices that saw it, by `name` |
 | `plan` | string | the plan from the newest snapshot, by `collected_at`, that has one; `null` when none has |
@@ -652,6 +655,7 @@ A shortened report from a team of two:
     },
     { "provider": "codex", "status": "ok", "error": null, "homes": ["/Users/ann/.codex"], "accounts": ["…"] },
     { "provider": "grok", "status": "skipped", "error": null, "homes": [], "accounts": [] },
+    { "provider": "antigravity", "status": "skipped", "error": null, "homes": [], "accounts": [] },
     { "provider": "hermes", "status": "skipped", "error": null, "homes": [], "accounts": [] }
   ],
   "projects": [

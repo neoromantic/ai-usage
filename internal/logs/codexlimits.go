@@ -20,7 +20,7 @@ const codexLimitSkew = 15 * time.Minute
 func codexLimits(files []*codexFile) *Limits {
 	newest := map[string]*Limits{}
 	for _, f := range files {
-		for b, l := range f.limits {
+		for b, l := range f.Limits {
 			newest[b] = later(newest[b], l)
 		}
 	}
@@ -59,10 +59,10 @@ type codexLogLimits struct {
 }
 
 type codexLogWindow struct {
-	UsedPercent     float64 `json:"used_percent"`
-	WindowMinutes   int     `json:"window_minutes"`
-	ResetsAt        int64   `json:"resets_at"`
-	ResetsInSeconds int64   `json:"resets_in_seconds"`
+	UsedPercent     *float64 `json:"used_percent"`
+	WindowMinutes   int      `json:"window_minutes"`
+	ResetsAt        int64    `json:"resets_at"`
+	ResetsInSeconds int64    `json:"resets_in_seconds"`
 }
 
 // reading is the quota a token_count line carries, keyed by its limit id.
@@ -73,10 +73,10 @@ func (l *codexLogLimits) reading(at time.Time) (string, *Limits) {
 	bucket := cmp.Or(l.LimitID, CodexMainLimit)
 	out := &Limits{ObservedAt: at.UTC(), Plan: l.PlanType}
 	for _, w := range []*codexLogWindow{l.Primary, l.Secondary} {
-		if w == nil {
+		if w == nil || w.UsedPercent == nil {
 			continue
 		}
-		win := snapshot.Window{Name: CodexWindowName(l.LimitID, w.WindowMinutes), Percent: w.UsedPercent, Minutes: w.WindowMinutes}
+		win := snapshot.Window{Name: CodexWindowName(l.LimitID, w.WindowMinutes), Percent: *w.UsedPercent, Minutes: w.WindowMinutes}
 		switch {
 		case w.ResetsAt > 0:
 			t := time.Unix(w.ResetsAt, 0).UTC()
@@ -86,6 +86,9 @@ func (l *codexLogLimits) reading(at time.Time) (string, *Limits) {
 			win.ResetsAt = &t
 		}
 		out.Windows = append(out.Windows, win)
+	}
+	if len(out.Windows) == 0 {
+		return "", nil
 	}
 	return bucket, out
 }

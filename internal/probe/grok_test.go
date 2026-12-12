@@ -43,7 +43,7 @@ func TestGrokReading(t *testing.T) {
 		// Out of order in the file; the timestamp decides.
 		billLine("2026-09-22T17:45:30.725Z", 200, 34, weekly),
 	}})
-	r, err := Grok(home)
+	r, err := grokLog(home, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +140,7 @@ func TestGrokAccountAndBilling(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			r, err := Grok(grokHome(t, tc.files))
+			r, err := grokLog(grokHome(t, tc.files), "")
 			// A user with no credit usage logged has no reading, and says why.
 			if tc.percent == 0 && (!errors.Is(err, ErrNoQuota) || err.Error() != GrokNoCredits) || tc.percent != 0 && err != nil {
 				t.Fatalf("err = %v", err)
@@ -193,7 +193,7 @@ func TestGrokWindowNaming(t *testing.T) {
 				authLine("2026-09-22T10:00:00Z", 1, "user-a"),
 				billLine("2026-09-22T10:01:00Z", 1, 12.5, tc.config),
 			}})
-			r, err := Grok(home)
+			r, err := grokLog(home, "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -217,18 +217,18 @@ func TestGrokLongLines(t *testing.T) {
 		padded,
 		billLine("2026-09-22T10:01:00Z", 2, 7, weekly),
 	}})
-	r, err := Grok(home)
+	r, err := grokLog(home, "")
 	if err != nil || r.Account != "user-b" || r.Quota == nil || r.Quota.Windows[0].Percent != 7 {
 		t.Fatalf("reading = %+v %v, %v", r, describe(r.Quota), err)
 	}
 }
 
 func TestGrokErrors(t *testing.T) {
-	if r, err := Grok(t.TempDir()); err == nil || r.Account != "" {
+	if r, err := grokLog(t.TempDir(), ""); err == nil || r.Account != "" {
 		t.Errorf("no log: %+v, %v", r, err)
 	}
 	home := grokHome(t, map[string][]string{"unified.jsonl": {billLine("2026-09-22T10:01:00Z", 1, 12, weekly)}})
-	r, noSignIn := Grok(home)
+	r, noSignIn := grokLog(home, "")
 	if noSignIn == nil || r.Account != "" || r.Quota != nil {
 		t.Errorf("no sign-in: %+v, %v", r, noSignIn)
 	}
@@ -237,7 +237,7 @@ func TestGrokErrors(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(home, "logs", "unified.jsonl"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if r, err := Grok(home); err == nil || errText(err) == errText(noSignIn) || r.Account != "" {
+	if r, err := grokLog(home, ""); err == nil || errText(err) == errText(noSignIn) || r.Account != "" {
 		t.Errorf("unreadable: %+v, %v", r, err)
 	}
 }

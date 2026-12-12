@@ -25,7 +25,12 @@ import (
 // as the copy the ChatGPT app bundles. Its error is the one reported when none
 // can. One that named the account has served, whatever failed after.
 func Codex(ctx context.Context, env Env, home string) (Reading, error) {
-	bins := env.bins("codex")
+	var bins []string
+	if env.run == nil {
+		bins = env.bins("codex")
+	} else {
+		bins = env.run.codex()
+	}
 	if len(bins) == 0 {
 		return Reading{}, errors.New("codex binary not found; account unknown")
 	}
@@ -120,56 +125,61 @@ func codexConversation(ctx context.Context, rpc *codexRPC, env Env) (r Reading, 
 	if err != nil {
 		return Reading{}, timedOut(start, err), err
 	}
-	r, err = codexAccount(raw)
+	r, key, err := codexAccount(raw)
 	if err != nil || r.Account == "" {
 		return r, false, err
 	}
-	for try := 0; ; try++ {
-		step, cancel := context.WithTimeout(ctx, env.rateLimitTimeout())
-		raw, err = rpc.call(step, "account/rateLimits/read", nil)
-		hung = timedOut(step, err)
-		cancel()
-		if !hung || try > 0 {
-			break
+	r, err = env.readQuota(key, func() (Reading, error) {
+		for try := 0; ; try++ {
+			step, cancel := context.WithTimeout(ctx, env.rateLimitTimeout())
+			raw, err = rpc.call(step, "account/rateLimits/read", nil)
+			hung = timedOut(step, err)
+			cancel()
+			if !hung || try > 0 {
+				break
+			}
+			select {
+			case <-time.After(env.rateRetryDelay()):
+			case <-ctx.Done():
+				return r, err
+			}
 		}
-		select {
-		case <-time.After(env.rateRetryDelay()):
-		case <-ctx.Done():
-			return r, false, err
+		if err != nil {
+			return r, err
 		}
-	}
-	if err != nil {
-		return r, hung, err
-	}
-	q, plan, err := codexLimits(raw, env.now())
-	if err != nil {
-		return r, false, err
-	}
-	// The rate limits' plan is OpenAI's answer of now; account/read's may
-	// be the one the login was issued with.
-	if plan != "" && plan != "unknown" {
-		r.Plan = plan
-	}
-	r.Quota = q
-	return r, false, nil
+		q, plan, err := codexLimits(raw, env.now())
+		if err != nil {
+			return r, err
+		}
+		// The rate limits' plan is OpenAI's answer of now; account/read's may
+		// be the one the login was issued with.
+		if plan != "" && plan != "unknown" {
+			r.Plan = plan
+		}
+		r.Quota = q
+		return r, nil
+	})
+	return r, hung, err
 }
 
 // codexAccount is the account an account/read answer names, with its plan.
-func codexAccount(raw json.RawMessage) (Reading, error) {
+func codexAccount(raw json.RawMessage) (Reading, string, error) {
 	var acct struct {
 		Account *struct {
-			Type     string `json:"type"`
-			Email    string `json:"email"`
-			PlanType string `json:"planType"`
+			Type      string `json:"type"`
+			Workspace string `json:"workspaceName"`
+			Email     string `json:"email"`
+			PlanType  string `json:"planType"`
 		} `json:"account"`
 	}
 	if json.Unmarshal(raw, &acct) != nil {
-		return Reading{}, errors.New("codex account/read: unexpected result")
+		return Reading{}, "", errors.New("codex account/read: unexpected result")
 	}
 	if acct.Account == nil {
-		return Reading{}, notLoggedIn("codex")
+		return Reading{}, "", notLoggedIn("codex")
 	}
 	var r Reading
+	var key string
 	switch acct.Account.Type {
 	case "chatgpt":
 		// email is nullable in the protocol; the type is still a label.
@@ -178,12 +188,20 @@ func codexAccount(raw json.RawMessage) (Reading, error) {
 			r.Account = "chatgpt"
 		}
 		r.Plan = acct.Account.PlanType
+		// A workspace, an API key or an anonymous login may share a label
+		// with a different subscription.
+		if acct.Account.Workspace == "" && strings.Contains(r.Account, "@") {
+			switch r.Plan {
+			case "free", "go", "plus", "pro", "prolite":
+				key = "codex:" + r.Plan + ":" + r.Account
+			}
+		}
 	case "apiKey":
 		r.Account = "api key"
 	default:
 		r.Account = snapshot.PlainLabel(acct.Account.Type)
 	}
-	return r, nil
+	return r, key, nil
 }
 
 type codexBucket struct {
@@ -194,9 +212,9 @@ type codexBucket struct {
 }
 
 type codexWindow struct {
-	UsedPercent        float64 `json:"usedPercent"`
-	WindowDurationMins int     `json:"windowDurationMins"`
-	ResetsAt           int64   `json:"resetsAt"`
+	UsedPercent        *float64 `json:"usedPercent"`
+	WindowDurationMins int      `json:"windowDurationMins"`
+	ResetsAt           int64    `json:"resetsAt"`
 }
 
 func codexLimits(raw json.RawMessage, now time.Time) (*Quota, string, error) {
@@ -250,12 +268,12 @@ func codexBuckets(single *codexBucket, byID map[string]*codexBucket) []*codexBuc
 func (b *codexBucket) windows() []snapshot.Window {
 	var ws []snapshot.Window
 	for _, w := range []*codexWindow{b.Primary, b.Secondary} {
-		if w == nil {
+		if w == nil || w.UsedPercent == nil {
 			continue
 		}
 		win := snapshot.Window{
 			Name:    logs.CodexWindowName(b.LimitID, w.WindowDurationMins),
-			Percent: w.UsedPercent,
+			Percent: *w.UsedPercent,
 			Minutes: w.WindowDurationMins,
 		}
 		if w.ResetsAt > 0 {

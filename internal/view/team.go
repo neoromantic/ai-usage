@@ -351,6 +351,12 @@ func (m *merger) addAccounts(dv *device, d snapshot.Doc) {
 	labels := make([]string, len(d.Accounts))
 	for i, a := range d.Accounts {
 		labels[i] = m.open(a.Label)
+		if a.Provider == "antigravity" && labels[i] == collect.UnknownAccount && !dev.This {
+			labels[i] += " on " + dv.name
+			if m.byProv[a.Provider][snapshot.LabelKey(labels[i])] != nil {
+				labels[i] += " " + shortDevice(d.Device)
+			}
+		}
 	}
 	// through is, by Hermes account, what it spent through each login.
 	through := map[string][]login{}
@@ -730,7 +736,7 @@ func (m *merger) noReading(x *teamAccount) *string {
 	if len(hs) == 0 {
 		return nil
 	}
-	if x.ta.Label == collect.UnknownAccount {
+	if x.ta.unidentified() {
 		return unknownReason(x.provider, hs)
 	}
 	if x.provider == "claude" && !slices.ContainsFunc(hs, func(dv *device) bool {
@@ -906,6 +912,12 @@ func sourceParts(p, msg string) []sourcePart {
 		}
 	}
 	return parts
+}
+
+// An anonymous reading stays anonymous when the team view adds the
+// name of the device it came from.
+func (a TeamAccount) unidentified() bool {
+	return a.Label == collect.UnknownAccount || strings.HasPrefix(a.Label, collect.UnknownAccount+" on ")
 }
 
 // unknownReason is why tokens of harness p went to no login, and where,
