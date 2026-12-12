@@ -52,17 +52,22 @@ func Claude(ctx context.Context, env Env, home, remembered string, lastUse time.
 	configDir := env.claudeConfigDir(home, remembered)
 	file := claudeConfigFile(env.HomeDir, home, configDir)
 
+	candidates := func() []candidate {
+		if env.run != nil {
+			return env.run.claude()
+		}
+		return env.claudeCandidates(ctx)
+	}
 	var installs []candidate
 	bin, found := env.find("claude")
 	if !found {
-		installs = env.claudeCandidates(ctx)
+		installs = candidates()
 		if c, ok := claudeNewest(installs); ok {
 			bin, found = c.path, true
 		}
 	}
 	var st claudeStatus
 	var authErr error
-	var printed *Quota
 	if found {
 		st, authErr = claudeAuthStatus(ctx, env, bin, configDir)
 		r.Account, r.Plan = st.label(), st.SubscriptionType
@@ -84,12 +89,28 @@ func Claude(ctx context.Context, env Env, home, remembered string, lastUse time.
 	// A zero st is no subscription, so a missing binary is never asked. A
 	// config that cannot be read is not refreshed either: Claude Code would
 	// meet the same file, and its error is reported below.
-	if st.subscription(cfg) && cfgErr == nil && cfg.hasAccount() && cfg.usedSince(lastUse, env.now()) && claudeOwned(file, home) && cfg.stale(env.now()) {
+	matches := func(c claudeConfig) bool {
+		return c.email() == "" || st.Email == "" || strings.EqualFold(c.email(), strings.TrimSpace(st.Email))
+	}
+	if st.subscription(cfg) && cfgErr == nil && matches(cfg) && cfg.hasAccount() && cfg.usedSince(lastUse, env.now()) && claudeOwned(file, home) && cfg.stale(env.now()) {
 		if installs == nil {
-			installs = env.claudeCandidates(ctx)
+			installs = candidates()
 		}
-		var err error
-		if cfg, printed, err = claudeReadUsage(ctx, env, bin, installs, configDir, home, file, cfg); err != nil {
+		var key string
+		a := cfg.OAuthAccount
+		if a.OrganizationUUID != "" && cfg.email() != "" {
+			key = "claude:" + a.OrganizationUUID + ":" + a.AccountUUID
+		}
+		fresh, err := env.readQuota(key, func() (Reading, error) {
+			after, printed, err := claudeReadUsage(ctx, env, bin, installs, configDir, home, file, cfg)
+			if !matches(after) || after.hasAccount() && after.OAuthAccount.AccountUUID != a.AccountUUID {
+				return Reading{}, errors.New("claude account changed during usage read")
+			}
+			cfg = after
+			return Reading{Quota: cmp.Or(printed, after.quota())}, err
+		})
+		r.Quota = fresh.Quota
+		if err != nil {
 			errs = append(errs, err)
 		}
 	}
@@ -99,8 +120,8 @@ func Claude(ctx context.Context, env Env, home, remembered string, lastUse time.
 	// The cache holds a claude.ai subscription's limits. An API key or a
 	// cloud provider has none, even with a claude.ai account in the config.
 	// The usage Claude Code printed is newer than the cache it left.
-	if st.AuthMethod == "claude.ai" {
-		r.Quota = cmp.Or(printed, cfg.quota())
+	if st.AuthMethod == "claude.ai" && matches(cfg) {
+		r.Quota = cmp.Or(r.Quota, cfg.quota())
 		cfg.subscription(&r)
 	}
 	return r, joinErrors(errs)
@@ -766,8 +787,9 @@ func claudeSettingsEnv(path, name string) (string, bool) {
 
 type claudeConfig struct {
 	OAuthAccount *struct {
-		AccountUUID  string `json:"accountUuid"`
-		EmailAddress string `json:"emailAddress"`
+		AccountUUID      string `json:"accountUuid"`
+		OrganizationUUID string `json:"organizationUuid"`
+		EmailAddress     string `json:"emailAddress"`
 		// The plan's tier, who bills it, and when it began, as Claude
 		// Code's profile of the account last said.
 		OrgTier      string `json:"organizationRateLimitTier"`

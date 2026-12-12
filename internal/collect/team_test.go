@@ -514,15 +514,16 @@ func TestLoadTeamCache(t *testing.T) {
 // and those with more than 12 projects an account, as one before v0.14.0
 // does, while rejectProjects is.
 type putRecorder struct {
-	next           http.Handler
-	reject         bool
-	rejectCycles   bool
-	rejectHours    bool
-	rejectCosts    bool
-	rejectPooled   bool
-	rejectProjects bool
-	mu             sync.Mutex
-	puts           []snapshot.Doc
+	next              http.Handler
+	reject            bool
+	rejectCycles      bool
+	rejectHours       bool
+	rejectCosts       bool
+	rejectPooled      bool
+	rejectProjects    bool
+	rejectAntigravity bool
+	mu                sync.Mutex
+	puts              []snapshot.Doc
 }
 
 func (p *putRecorder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -533,7 +534,7 @@ func (p *putRecorder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		p.mu.Lock()
 		p.puts = append(p.puts, doc)
 		reject := p.reject && doc.Extended() || p.rejectCycles && doc.HasCycles() || p.rejectHours && doc.HasHours() || p.rejectCosts && doc.HasCosts() || p.rejectPooled && doc.HasPooled() ||
-			p.rejectProjects && doc.HasManyProjects()
+			p.rejectProjects && doc.HasManyProjects() || p.rejectAntigravity && doc.HasAntigravity()
 		p.mu.Unlock()
 		if err == nil && reject {
 			http.Error(w, "snapshot: unknown field", http.StatusUnprocessableEntity)
@@ -806,5 +807,50 @@ func TestHistoryCountsEveryBurner(t *testing.T) {
 	}
 	if want := []int64{1_001_000, 11_001_000, 21_001_000}; !slices.Equal(got, want) {
 		t.Fatalf("team burn = %v, want %v", got, want)
+	}
+}
+
+func TestAntigravityIsLocalUntilTheTeamAndRelayCanReadIt(t *testing.T) {
+	for _, tc := range []struct {
+		version   string
+		reject    bool
+		published bool
+	}{
+		{"v0.14.1", false, false}, {"v0.15.0", false, true}, {"v0.15.0", true, false},
+	} {
+		w, o := newWorld(t)
+		home := w.home(t, "antigravity")
+		w.sessions("antigravity", home, sess("abc", "/work", 100, t0))
+		w.login("antigravity", home, "", quota(t0, 12))
+		h := w.home(t, "codex")
+		w.login("codex", h, "ann", quota(t0, 6))
+		r, rec := newRecordingRelay(t, w)
+		o.Relay = r.client(w)
+		key, _ := LoadKey(o.Dir)
+		publishRelease(t, r, w, key, "d-teammate-device", tc.version, ledger(), t0)
+		rec.mu.Lock()
+		rec.rejectAntigravity = tc.reject
+		rec.mu.Unlock()
+		for i := range 3 {
+			from := rec.count()
+			res := run(t, o)
+			if !res.Doc.HasAntigravity() || res.State.Relay.LastError != "" {
+				t.Fatalf("local doc=%+v, relay=%+v", res.Doc, res.State.Relay)
+			}
+			rec.mu.Lock()
+			puts := rec.puts[from:]
+			rec.mu.Unlock()
+			if len(puts) == 0 {
+				t.Fatal("no publication")
+			}
+			last := puts[len(puts)-1]
+			if last.HasAntigravity() != (tc.published && i > 0) || len(last.Accounts) == 0 || len(last.Accounts) != 1 && !last.HasAntigravity() {
+				t.Fatalf("run %d, peer %+v, published %+v", i, tc, last)
+			}
+			if tc.reject && i == 1 && (len(puts) != 2 || !puts[0].HasAntigravity()) || i == 2 && len(puts) != 1 {
+				t.Fatalf("unexpected attempts %d for %+v", len(puts), tc)
+			}
+			w.now = w.now.Add(15 * time.Minute)
+		}
 	}
 }

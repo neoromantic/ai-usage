@@ -90,6 +90,9 @@ func TestClaudeStreamingSnapshotsCountOnce(t *testing.T) {
 	if res.Malformed != 1 || res.Unreadable != 0 {
 		t.Fatalf("malformed %d unreadable %d", res.Malformed, res.Unreadable)
 	}
+	if !slices.Equal(res.Models, []string{"claude-opus-4-5"}) {
+		t.Fatalf("models = %v", res.Models)
+	}
 	got := byID(t, res, "sess")
 	if want := (Tokens{Input: 15, Output: 12, CacheRead: 4, CacheWrite: 2}); got.Tokens != want {
 		t.Fatalf("tokens = %+v, want %+v", got.Tokens, want)

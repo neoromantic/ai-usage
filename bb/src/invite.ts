@@ -15,7 +15,7 @@ export function inviteMessage(
     .filter((x) => x !== null)
     .join(" ");
   return [
-    "Join my AI Usage team: it shows what is left of our Claude Code, Codex and Grok subscriptions, and who uses them.",
+    "Join my AI Usage team to see remaining limits for Claude Code, Codex, Grok and Antigravity across our machines.",
     "",
     "In BB: install the AI Usage plugin, open AI Usage, and paste this key under Join a team" +
       (custom === null ? "." : `, with this relay: ${custom}`),

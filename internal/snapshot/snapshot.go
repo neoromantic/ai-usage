@@ -50,7 +50,7 @@ const LegacyProjects = 12
 
 // Providers the collector knows, in display order. The relay rejects any
 // other name.
-var Providers = []string{"claude", "codex", "grok", "hermes"}
+var Providers = []string{"claude", "codex", "grok", "antigravity", "hermes"}
 
 // Doc is one device's snapshot. Sealed fields hold team-encrypted text.
 type Doc struct {
@@ -185,6 +185,24 @@ func (d Doc) WithoutCosts() Doc {
 func (d Doc) WithoutPooled() Doc {
 	d = d.WithoutManyProjects()
 	d.Pooled = nil
+	return d
+}
+
+// HasAntigravity reports whether there is any Antigravity data to send.
+func (d Doc) HasAntigravity() bool {
+	return slices.ContainsFunc(d.Sources, func(v Source) bool { return v.Provider == "antigravity" && v.Status != "skipped" }) ||
+		slices.ContainsFunc(d.Accounts, func(v Account) bool { return v.Provider == "antigravity" }) ||
+		slices.ContainsFunc(d.Aliases, func(v Alias) bool { return v.Provider == "antigravity" }) ||
+		slices.ContainsFunc(d.Costs, func(v Cost) bool { return v.Provider == "antigravity" })
+}
+
+// WithoutAntigravity is the snapshot a team that does not yet recognize
+// this provider can read. The local report always keeps its whole snapshot.
+func (d Doc) WithoutAntigravity() Doc {
+	d.Sources = slices.DeleteFunc(slices.Clone(d.Sources), func(v Source) bool { return v.Provider == "antigravity" })
+	d.Accounts = slices.DeleteFunc(slices.Clone(d.Accounts), func(v Account) bool { return v.Provider == "antigravity" })
+	d.Aliases = slices.DeleteFunc(slices.Clone(d.Aliases), func(v Alias) bool { return v.Provider == "antigravity" })
+	d.Costs = slices.DeleteFunc(slices.Clone(d.Costs), func(v Cost) bool { return v.Provider == "antigravity" })
 	return d
 }
 

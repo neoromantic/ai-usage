@@ -78,7 +78,10 @@ func newWorld(t *testing.T) (*world, Options) {
 // home makes a provider's default home and returns its path.
 func (w *world) home(t *testing.T, p string) string {
 	t.Helper()
-	h := filepath.Join(w.userHome, "."+p)
+	h := probe.DefaultHome(w.userHome, p)
+	if p == "antigravity" {
+		mkdirs(t, filepath.Join(h, "antigravity-cli"))
+	}
 	mkdirs(t, h)
 	return h
 }

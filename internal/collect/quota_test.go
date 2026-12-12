@@ -218,6 +218,15 @@ func TestCodexLogLimitsFromBeforeASwitchStayWithTheOldAccount(t *testing.T) {
 	if q := totalsFor(t, res.State, "codex", "old").Quota; q.Windows[0].Percent != 70 {
 		t.Fatalf("old account quota changed: %+v", q)
 	}
+	w.now = t0.Add(time.Hour)
+	w.logout("codex", h)
+	run(t, o)
+	w.now = w.now.Add(15 * time.Minute)
+	delete(w.askErr, k)
+	w.login("codex", h, "third", nil)
+	if q := totalsFor(t, run(t, o).State, "codex", "third").Quota; q != nil {
+		t.Fatalf("a logout gave the next login an old quota: %+v", q)
+	}
 }
 
 func TestLogLimitsNeverGoToTheUnknownAccount(t *testing.T) {

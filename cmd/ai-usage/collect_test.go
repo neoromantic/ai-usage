@@ -202,7 +202,7 @@ func TestCollectOfflineThenViews(t *testing.T) {
 			Status   string `json:"status"`
 		} `json:"sources"`
 	}
-	if err := json.Unmarshal([]byte(d.ok("status", "--json")), &sj); err != nil || sj.SchemaVersion != view.SchemaVersion || len(sj.Sources) != 4 || sj.Sources[0].Provider != "claude" || sj.Sources[0].Status != "ok" {
+	if err := json.Unmarshal([]byte(d.ok("status", "--json")), &sj); err != nil || sj.SchemaVersion != view.SchemaVersion || len(sj.Sources) != len(snapshot.Providers) || sj.Sources[0].Provider != "claude" || sj.Sources[0].Status != "ok" {
 		t.Fatalf("status --json = %+v, %v", sj, err)
 	}
 

@@ -58,16 +58,23 @@ import (
 // served the session.
 //
 // Codex's thread table names, for some threads, the account that created
-// them. Each session carries its root thread's, and each home the one that
-// created its newest thread.
-func readCodexHomes(homes []string, since time.Time, reads map[string]HomeRead) []Session {
+// them. With multiple homes a session carries its root thread's account,
+// and each home the one that created its newest thread.
+func readCodexHomes(homes []string, since time.Time, reads map[string]HomeRead, cacheDir string) []Session {
+	r := codexReader{cache: LoadLogCache[codexState](cacheDir, "codex", 1)}
 	var files []*codexFile
 	stale := map[string]staleCodex{}
 	linked := sameFiles{}
 	creators := map[string]string{}
 	for _, h := range homes {
-		fs, hr := codexFiles(h, since, stale, linked)
+		fs, hr := r.codexFiles(h, since, stale, linked)
 		files = append(files, fs...)
+		// Only a session held by multiple homes needs the thread table
+		// to decide which account served it.
+		if len(homes) == 1 {
+			reads[h] = hr
+			continue
+		}
 		th := readCodexThreads(h)
 		hr.AccountID = th.newest
 		for id, a := range th.creators {
@@ -77,19 +84,23 @@ func readCodexHomes(homes []string, since time.Time, reads map[string]HomeRead) 
 		}
 		reads[h] = hr
 	}
-	files = append(files, linkedCodexFiles(files, stale)...)
+	files = append(files, r.linkedCodexFiles(files, stale)...)
+	if r.decoder != nil {
+		r.decoder.Close()
+	}
+	_ = r.cache.Save()
 	markStaleRoots(files)
 	sessions := countCodex(files)
 	foldFamilies(sessions, creators)
-	for _, h := range homes {
-		var own []*codexFile
-		for _, f := range files {
-			if f.fresh && f.home == h && len(f.mirrors) == 0 && !f.pooled {
-				own = append(own, f)
-			}
+	own := map[string][]*codexFile{}
+	for _, f := range files {
+		if f.fresh && len(f.mirrors) == 0 && !f.Pooled {
+			own[f.home] = append(own[f.home], f)
 		}
+	}
+	for h, fs := range own {
 		hr := reads[h]
-		hr.Limits = codexLimits(own)
+		hr.Limits = codexLimits(fs)
 		reads[h] = hr
 	}
 	return sessions
@@ -97,7 +108,7 @@ func readCodexHomes(homes []string, since time.Time, reads map[string]HomeRead) 
 
 // codexFiles parses the fresh rollout files of one home and indexes its stale
 // ones in stale. A file an earlier home already holds is noted on that one.
-func codexFiles(home string, since time.Time, stale map[string]staleCodex, linked sameFiles) ([]*codexFile, HomeRead) {
+func (r *codexReader) codexFiles(home string, since time.Time, stale map[string]staleCodex, linked sameFiles) ([]*codexFile, HomeRead) {
 	var out HomeRead
 	var files []*codexFile
 	for _, leaf := range []string{"sessions", "archived_sessions"} {
@@ -108,17 +119,24 @@ func codexFiles(home string, since time.Time, stale map[string]staleCodex, linke
 		if err != nil {
 			return nil, HomeRead{Err: err}
 		}
-		files = append(files, walkCodex(root, home, since, stale, linked, &out)...)
+		files = append(files, r.walkCodex(root, home, since, stale, linked, &out)...)
 	}
 	return files, out
 }
 
 // walkCodex parses the fresh rollout files under root and indexes the stale
 // ones by the thread id in their name.
-func walkCodex(root, home string, since time.Time, stale map[string]staleCodex, linked sameFiles, out *HomeRead) []*codexFile {
+func (r *codexReader) walkCodex(root, home string, since time.Time, stale map[string]staleCodex, linked sameFiles, out *HomeRead) []*codexFile {
 	var files []*codexFile
-	walkLogs(root, &out.Unreadable, isJSONL, func(file, _ string, info fs.FileInfo) {
-		name := info.Name()
+	keep := func(rel string) bool { return isJSONL(strings.TrimSuffix(rel, ".zst")) }
+	walkLogs(root, &out.Unreadable, keep, func(file, _ string, info fs.FileInfo) {
+		name := strings.TrimSuffix(info.Name(), ".zst")
+		if name != info.Name() {
+			// A plain sibling wins while Codex compresses or resumes a rollout.
+			if _, err := os.Stat(strings.TrimSuffix(file, ".zst")); err == nil {
+				return
+			}
+		}
 		if first, ok := linked.find(name, info); ok {
 			if first != nil && first.home != home && !slices.Contains(first.mirrors, home) {
 				first.mirrors = append(first.mirrors, home)
@@ -128,13 +146,13 @@ func walkCodex(root, home string, since time.Time, stale map[string]staleCodex, 
 		if !freshEnough(info.ModTime(), since) {
 			linked.add(name, info, nil)
 			if id := codexNameID(name); id != "" {
-				stale[id] = staleCodex{path: file, home: home, updated: info.ModTime().UTC()}
+				stale[id] = staleCodex{path: file, home: home, info: info}
 			}
 			return
 		}
-		f, bad, long, err := parseCodex(file)
-		out.add(bad, long, err)
-		f.id = cmp.Or(f.id, strings.TrimSuffix(name, ".jsonl"))
+		f, err := r.parse(file, info)
+		out.add(f.Bad, f.Long, err)
+		f.ID = cmp.Or(f.ID, strings.TrimSuffix(name, ".jsonl"))
 		f.home = home
 		f.updated = info.ModTime().UTC()
 		f.fresh = true
@@ -148,7 +166,7 @@ func walkCodex(root, home string, since time.Time, stale map[string]staleCodex, 
 // which home holds it, and when it was last written.
 type staleCodex struct {
 	path, home string
-	updated    time.Time
+	info       fs.FileInfo
 }
 
 // sameFiles finds a file already read under another path, by name and then
@@ -178,28 +196,28 @@ func (s sameFiles) add(name string, info fs.FileInfo, f *codexFile) {
 // root, or fork source, so a fork of an old thread does not count the history
 // it replays. They report no session of their own, unless markStaleRoots
 // finds a read thread's parent among them.
-func linkedCodexFiles(files []*codexFile, stale map[string]staleCodex) []*codexFile {
+func (r *codexReader) linkedCodexFiles(files []*codexFile, stale map[string]staleCodex) []*codexFile {
 	loaded := map[string]bool{}
 	for _, f := range files {
-		loaded[f.id] = true
+		loaded[f.ID] = true
 	}
 	var extra []*codexFile
 	queue := append([]*codexFile(nil), files...)
 	for len(queue) > 0 {
 		f := queue[0]
 		queue = queue[1:]
-		for _, id := range f.links {
+		for _, id := range f.Links {
 			sf, ok := stale[id]
 			if !ok || loaded[id] {
 				continue
 			}
 			loaded[id] = true
 			// A stale file that fails to parse only loses its matching.
-			p, _, _, _ := parseCodex(sf.path)
-			if p.id == "" {
-				p.id = id
+			p, _ := r.parse(sf.path, sf.info)
+			if p.ID == "" {
+				p.ID = id
 			}
-			p.home, p.updated = sf.home, sf.updated
+			p.home, p.updated = sf.home, sf.info.ModTime().UTC()
 			extra = append(extra, p)
 			queue = append(queue, p)
 		}
@@ -213,12 +231,12 @@ func linkedCodexFiles(files []*codexFile, stale map[string]staleCodex) []*codexF
 func markStaleRoots(files []*codexFile) {
 	byID := map[string][]*codexFile{}
 	for _, f := range files {
-		byID[f.id] = append(byID[f.id], f)
+		byID[f.ID] = append(byID[f.ID], f)
 	}
 	for _, f := range files {
 		for g := f; g.fresh || g.root; {
-			parents := byID[g.parent]
-			if g.parent == "" || g.parent == g.id || len(parents) == 0 || parents[0].fresh || parents[0].root {
+			parents := byID[g.Parent]
+			if g.Parent == "" || g.Parent == g.ID || len(parents) == 0 || parents[0].fresh || parents[0].root {
 				break
 			}
 			for _, p := range parents {
@@ -234,7 +252,7 @@ func markStaleRoots(files []*codexFile) {
 func countCodex(files []*codexFile) []Session {
 	loaded := map[string]bool{}
 	for _, f := range files {
-		loaded[f.id] = true
+		loaded[f.ID] = true
 	}
 	for _, family := range codexFamilies(files) {
 		countFamily(family, loaded)
@@ -297,15 +315,15 @@ func foldFamilies(sessions []Session, creators map[string]string) {
 func codexFamilies(files []*codexFile) [][]*codexFile {
 	fam := unionFind{}
 	for _, f := range files {
-		fam.add(f.id)
-		for _, id := range f.links {
-			fam.union(f.id, id)
+		fam.add(f.ID)
+		for _, id := range f.Links {
+			fam.union(f.ID, id)
 		}
 	}
 	at := map[string]int{}
 	var families [][]*codexFile
 	for _, f := range files {
-		root := fam.find(f.id)
+		root := fam.find(f.ID)
 		i, ok := at[root]
 		if !ok {
 			i = len(families)
@@ -316,7 +334,7 @@ func codexFamilies(files []*codexFile) [][]*codexFile {
 	}
 	for _, family := range families {
 		slices.SortStableFunc(family, func(x, y *codexFile) int {
-			return cmp.Or(x.start.Compare(y.start), cmp.Compare(x.id, y.id), cmp.Compare(x.path, y.path))
+			return cmp.Or(x.Start.Compare(y.Start), cmp.Compare(x.ID, y.ID), cmp.Compare(x.path, y.path))
 		})
 	}
 	return families
@@ -331,32 +349,32 @@ func countFamily(family []*codexFile, loaded map[string]bool) {
 	seen := map[codexEvent]bool{}
 	responses := map[string]bool{}
 	for _, f := range family {
-		lost := f.source != "" && !loaded[f.source]
+		lost := f.Source != "" && !loaded[f.Source]
 		var prev codexUsage
-		for _, c := range f.events {
-			ev := c.event
-			delta := ev.last
-			if !ev.hasLast {
-				delta = ev.total.since(prev)
+		for _, c := range f.Events {
+			ev := c.Event
+			delta := ev.Last
+			if !ev.HasLast {
+				delta = ev.Total.since(prev)
 			}
-			prev = ev.total
-			if seen[ev] || (lost && c.replay) {
+			prev = ev.Total
+			if seen[ev] || (lost && c.Replay) {
 				seen[ev] = true
 				continue
 			}
 			seen[ev] = true
 			t := delta.tokens()
 			f.own = f.own.Add(t)
-			f.hours.Add(c.at, meter.FromTokens(t))
+			f.hours.Add(HourStart(c.Hour), meter.FromTokens(t))
 		}
-		for _, r := range f.unrepeated {
-			if responses[r.response] {
+		for _, r := range f.Unrepeated {
+			if responses[r.Response] {
 				continue
 			}
-			responses[r.response] = true
-			t := r.usage.tokens()
+			responses[r.Response] = true
+			t := r.Usage.tokens()
 			f.own = f.own.Add(t)
-			f.hours.Add(r.at, meter.FromTokens(t))
+			f.hours.Add(HourStart(r.Hour), meter.FromTokens(t))
 		}
 	}
 }
@@ -364,8 +382,8 @@ func countFamily(family []*codexFile, loaded map[string]bool) {
 // session is the file's row, with the usage countFamily gave it, and its
 // newest reading of the main limit with the other limits read around then.
 func (f *codexFile) session() Session {
-	s := Session{ID: f.id, ParentID: f.parent, Project: f.project, Tokens: f.own, Hours: f.hours, Updated: f.updated, Home: f.home, Pooled: f.pooled}
-	if f.limits[CodexMainLimit] != nil && !f.pooled {
+	s := Session{models: f.Models, ID: f.ID, ParentID: f.Parent, Project: f.Project, Tokens: f.own, Hours: f.hours, Updated: f.updated, Home: f.home, Pooled: f.Pooled}
+	if f.Limits[CodexMainLimit] != nil && !f.Pooled {
 		s.Limits = codexLimits([]*codexFile{f})
 	}
 	if len(f.mirrors) > 0 {

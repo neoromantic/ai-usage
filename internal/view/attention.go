@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/neoromantic/ai-usage/internal/collect"
 	"github.com/neoromantic/ai-usage/internal/selfupdate"
 )
 
@@ -154,7 +153,7 @@ func quotaAttention(t Team, now time.Time) []Attention {
 func idleSince(a TeamAccount, now time.Time) *time.Time {
 	last := a.LastActiveAt
 	switch {
-	case !a.Subscription, a.Label == collect.UnknownAccount, a.Quota == nil, a.Outside != nil, a.PoolRise != nil,
+	case !a.Subscription, a.unidentified(), a.Quota == nil, a.Outside != nil, a.PoolRise != nil,
 		last == nil, now.Sub(*last) < IdleAfter, a.Plan != nil && strings.EqualFold(*a.Plan, "free"):
 		return nil
 	}

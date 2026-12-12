@@ -297,7 +297,7 @@ A relay implementation MAY skip the canonical-form check. It MUST still verify t
 | --- | --- | --- |
 | sealed | string | a sealed string (§4): `^[A-Za-z0-9_-]+$`, at most 512 characters |
 | plain | string | `^[A-Za-z0-9 ._:+()/-]*$`, at most 40 bytes |
-| provider | string | one of `claude`, `codex`, `grok`, `hermes` |
+| provider | string | one of `claude`, `codex`, `grok`, `antigravity`, `hermes` |
 | time | string | RFC 3339, in the form of §7.1 rule 8 |
 | session count | integer | 0 to 16777216 (2^24) |
 | token count | integer | 0 to 1125899906842624 (2^50) |
@@ -624,6 +624,8 @@ The members v0.4.0 added, `last_error_at`, `burn_days`, and Recent's `burn`, are
 `hours` and `burn_hours`, added in v0.7.0, take the same gate, with v0.7.0 in place of v0.5.0: the reference collector sends them only when every other device it found, or still remembers, runs v0.7.0 or later. Otherwise it sends the document without them, and the team's readers count today as the report's UTC day. When its relay answers `422` to a document with them, it sends the document without them, with `cycles` and v0.4.0's members when their gates are open, in the same run, and does not send the hours again for 24 hours. A relay before v0.7.0 answers so; the reference relay accepts them from v0.7.0, so it is deployed before collectors on v0.7.0. When the document is over the size limit, the reference collector fits it as a release before v0.7.0 does, then drops both hour arrays of the account with the most hours, as many accounts as it takes: a reader uses an account's hours only whole, and its `days` otherwise.
 
 `costs`, added in v0.10.0, takes the same gate, with v0.10.0 in place of v0.7.0: the reference collector sends it only when every other device it found, or still remembers, runs v0.10.0 or later. Otherwise it sends the document without `costs`, and what people typed on a device counts on that device alone until the gate opens. When its relay answers `422` to a document with them, it sends the document without them, with the hours and older members when their gates are open, in the same run, and does not send `costs` again for 24 hours. A relay before v0.10.0 answers so; the reference relay accepts `costs` from v0.10.0, so it is deployed before collectors on v0.10.0.
+
+The reference collector includes `antigravity` only when every device it sees or remembers supports that provider (v0.15.0 or later). If the relay answers `422`, it sends the other providers in the same run and waits 24 hours before trying Antigravity again. This leaves the local report intact. Model names from local logs stay off the wire.
 
 More than 12 projects an account, accepted from v0.14.0, take the same gate, with v0.14.0 in place of v0.11.0: the reference collector sends them only when every other device it found, or still remembers, runs v0.14.0 or later. Otherwise it sends each account's 12 largest. When its relay answers `422` to a document with more, it sends the document with 12, with `pooled` and older members when their gates are open, in the same run, and does not send more again for 24 hours. A relay before v0.14.0 answers so; the reference relay accepts up to 128 from v0.14.0, so it is deployed before collectors on v0.14.0. Projects sealed with their repository's key (§4.1) need no gate: a reader before v0.14.0 shows no other device's projects.
 

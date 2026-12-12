@@ -276,6 +276,7 @@ public struct Attention: Decodable, Sendable {
 }
 
 public struct Provider: Decodable, Sendable {
+    @Absent public var models: [String]
     public let provider: String
     public let status: String
     public let error: String?

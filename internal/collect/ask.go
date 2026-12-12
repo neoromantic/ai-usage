@@ -28,7 +28,9 @@ func askHarness(env probe.Env, homeEnv map[string]map[string]string) func(ctx co
 		case "codex":
 			return probe.Codex(ctx, env, home)
 		case "grok":
-			return probe.Grok(home)
+			return probe.Grok(ctx, env, home)
+		case "antigravity":
+			return probe.Antigravity(ctx, env, home)
 		default:
 			return probe.Reading{}, nil
 		}
@@ -306,7 +308,8 @@ func applyReading(st *state.State, p, home string, r probe.Reading, loggedOut bo
 	// account was current at that run, and that run already recorded it, so
 	// only a newer one is credited here. A home with no earlier account has
 	// no one else to credit, like the first run's tokens.
-	if q == nil && logLimits != nil && label != UnknownAccount && (prev == "" || !logLimits.ObservedAt.Before(prevRun)) {
+	firstLogin := prev == "" && st.Switched[cur].IsZero()
+	if q == nil && logLimits != nil && label != UnknownAccount && (firstLogin || !logLimits.ObservedAt.Before(prevRun)) {
 		q = &probe.Quota{At: logLimits.ObservedAt, Source: "log", Windows: logLimits.Windows}
 		if acct.Plan == "" && logLimits.Plan != "" {
 			acct.Plan = snapshot.PlainLabel(logLimits.Plan)

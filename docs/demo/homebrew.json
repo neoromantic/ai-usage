@@ -1105,6 +1105,14 @@
       ]
     },
     {
+      "provider": "antigravity",
+      "status": "skipped",
+      "error": null,
+      "homes": [],
+      "covered_since": null,
+      "accounts": []
+    },
+    {
       "provider": "hermes",
       "status": "skipped",
       "error": null,
@@ -1388,6 +1396,11 @@
           {
             "provider": "grok",
             "status": "ok",
+            "error": null
+          },
+          {
+            "provider": "antigravity",
+            "status": "skipped",
             "error": null
           },
           {

@@ -43,6 +43,9 @@ const PoolSince = "v0.11.0"
 // the whole team reads them.
 const ProjectsSince = "v0.14.0"
 
+// AntigravitySince is the first release that accepts the provider name.
+const AntigravitySince = "v0.15.0"
+
 // legacyDev is the version a build from source of a release before ExtSince
 // reports. One from ExtSince on reports "devel", which does not parse as a
 // release either.

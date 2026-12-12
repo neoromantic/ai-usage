@@ -61,7 +61,7 @@ func Build(in Input) Report {
 	covered := collect.Coverage(st)
 	for _, p := range snapshot.Providers {
 		src := st.Sources[p]
-		pv := Provider{Provider: p, Status: cmp.Or(src.Status, "skipped"), Error: strPtr(src.Error), Homes: src.Homes,
+		pv := Provider{Provider: p, Models: src.Models, Status: cmp.Or(src.Status, "skipped"), Error: strPtr(src.Error), Homes: src.Homes,
 			CoveredSince: timePtr(covered[p]), Accounts: []Account{}}
 		if pv.Homes == nil {
 			pv.Homes = []string{}

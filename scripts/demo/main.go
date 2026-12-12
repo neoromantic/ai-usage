@@ -72,7 +72,7 @@ func main() {
 		fmt.Println(string(b))
 		return
 	}
-	for name, build := range map[string]func() view.Report{"solo": solo, "team": teamReport, "homebrew": homebrew} {
+	for name, build := range map[string]func() view.Report{"solo": solo, "team": teamReport, "homebrew": homebrew, "antigravity": antigravity} {
 		b, err := json.MarshalIndent(build(), "", "  ")
 		if err != nil {
 			panic(err)
@@ -89,6 +89,20 @@ func main() {
 // runs out before its reset, Codex has room, and Grok sits nearly unused.
 func solo() view.Report {
 	return soloDevice(now.Add(-4 * time.Minute)).report(nil)
+}
+
+// Antigravity supplies model-group limits but no account or plan.
+func antigravity() view.Report {
+	at := now.Add(-3 * time.Minute)
+	d := newDevice(rand.New(rand.NewPCG(4, 4)), "d-demo-orbit", "orbit", "mira", "/Users/mira", collect.AntigravitySince, at)
+	d.st.Sources["antigravity"] = state.Source{Status: "ok", Homes: []string{d.home + "/.gemini"}, Models: []string{"gemini-flash", "gemini-pro"}}
+	d.account("antigravity", collect.UnknownAccount, "", false, at,
+		window("5h Gemini Models", 37, 5*time.Hour, 2*time.Hour),
+		window("7d Gemini Models", 59, week, 2*24*time.Hour),
+		window("5h Claude and GPT models", 18, 5*time.Hour, 3*time.Hour),
+		window("7d Claude and GPT models", 24, week, 2*24*time.Hour))
+	d.work("antigravity", collect.UnknownAccount, "/Users/mira/src/orbit", 0.7, 8)
+	return d.report(nil)
 }
 
 // homebrew is solo's laptop where Homebrew installed ai-usage and a release
@@ -517,10 +531,11 @@ func (d *device) fail(provider, msg string) {
 // hour. Codex reads about 30 times its fresh input from cache and counts no
 // cache writes. Grok reads less from cache. Hermes bills to Codex here.
 var mixes = map[string]meter.Use{
-	"claude": {Input: 3, Output: 120, CacheRead: 3000, CacheWrite: 180, CacheWrite1h: 108},
-	"codex":  {Input: 30, Output: 10, CacheRead: 900},
-	"grok":   {Input: 60, Output: 15, CacheRead: 600},
-	"hermes": {Input: 30, Output: 10, CacheRead: 900},
+	"claude":      {Input: 3, Output: 120, CacheRead: 3000, CacheWrite: 180, CacheWrite1h: 108},
+	"codex":       {Input: 30, Output: 10, CacheRead: 900},
+	"grok":        {Input: 60, Output: 15, CacheRead: 600},
+	"antigravity": {Input: 45, Output: 12, CacheRead: 175},
+	"hermes":      {Input: 30, Output: 10, CacheRead: 900},
 }
 
 // use is an hour of provider's tokens, billed to label, that burns about n

@@ -4,8 +4,9 @@ Every machine, person, account, and number here is made up. The pictures in the 
 
 ## The reports
 
-Three reports, saved as `ai-usage --json` prints them:
+The four reports use the output of `ai-usage --json`.
 
+- **`antigravity.json`** shows two model groups, each with a five-hour and a weekly limit, and an unidentified login.
 - **`solo.json`**: one developer, `mira-mbp`, with Claude Max, ChatGPT Pro, and SuperGrok. Claude runs out on Saturday, 12 hours before its weekly reset, and its Fable limit runs out tonight. Codex has room, and Grok is paid for but almost unused. Over the quarter, Claude's week ran out 5 times in 13, and once she was away from the laptop for half a week (`~`); her Codex and Grok never got past 71%. She told ai-usage when Claude and Codex charge, so COST says the next charge, Claude's on Saturday, and asks when SuperGrok does, monthly or yearly.
 - **`team.json`**: a small studio. It has two laptops (`mira-mbp` and `leo-air`) and a Linux server, `build-01`. Nine Hermes bots run in containers of their own (`scout`, `editor`, `herald`, …), and all of them bill through one Codex login, `bots@studio.dev`. That login runs out on Friday, nearly 3 days before its reset. Mira's Claude 5-hour window is full, and at the last day's pace her week runs out on Saturday; her Codex week ends tight. Leo's Codex Plus is out, and his laptop runs v0.3.4, an older release whose Codex fails and which sends no weighted tokens, so its totals are estimated (`~`). Since that release reads no quota cycles, no machine sends them, and UTILIZATION shows Mira's own, with a line saying why. The `courier` bot has not reported since yesterday. A triage job on `build-01` runs Claude Code in a folder of its own that nobody logged in to, so its tokens go to `unknown`, and ATTENTION says where to log in. Mira stopped using SuperGrok nine days ago, and ATTENTION marks it idle: paid and unused, $25 a month, as she pays it yearly. The server's nightly job builds `orbit/web` and its review job reads `orbit/api`, clones of Mira's repositories, so her PROJECTS has TEAM for those two, and the server's detail lists them as SHARED PROJECTS; Leo's old release shares none.
 
@@ -38,6 +39,7 @@ TZ=Europe/Berlin ai-usage report --from docs/demo/solo.json --plain --width 110
 | `devices-status.png` | the status view alone, printed with `--devices` |
 | `team-help.png` | the interactive view's help, `?` |
 | `team-detail.png` | the interactive view after `Enter`, `j`, `j`, `Enter`: the detail of `bots@studio.dev`, the Codex login the server and the nine bots share, with each window's forecast and when it runs out, and each machine's share of it |
+| `antigravity.png` | remaining weekly quota and one project on a single machine |
 | `solo.png` | one developer's page, with USAGE in place of the matrix |
 | `solo-forecast.png` | the solo page's top: the forecast lines |
 | `solo-utilization.png` | UTILIZATION alone: how full each window got before each reset over the quarter |

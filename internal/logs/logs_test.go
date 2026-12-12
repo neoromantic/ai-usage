@@ -26,6 +26,8 @@ func fullHomes(t *testing.T, root string) map[string]string {
 		homes[p] = filepath.Join(root, p)
 	}
 
+	mustWrite(t, filepath.Join(homes["antigravity"], "antigravity-cli", "brain", "a", ".system_generated", "logs", "transcript_full.jsonl"),
+		`{"step_index":1,"type":"PLANNER_RESPONSE","status":"DONE","input_tokens":3,"output_tokens":2,"content":"`+secret+`"}`)
 	claude := homes["claude"]
 	mustWrite(t, filepath.Join(claude, "projects", "-work-claude", "sess.jsonl"),
 		cl{id: "m1", req: "r1", session: "sess", cwd: "/work/claude", usage: use(4, 1, 0, 0)}.String())

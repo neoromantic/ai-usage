@@ -165,6 +165,9 @@ var editors = []string{".vscode", ".vscode-insiders", ".vscode-server", ".cursor
 
 // Find reports whether a harness binary is installed.
 func (e Env) Find(name string) bool {
+	if name == "antigravity" {
+		name = "agy"
+	}
 	if name == "claude" {
 		return len(e.claudeInstalls()) > 0
 	}

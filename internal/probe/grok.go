@@ -2,10 +2,15 @@ package probe
 
 import (
 	"bytes"
+	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
+	"os"
 	"path/filepath"
-	"sort"
+	"runtime"
 	"strings"
 	"time"
 
@@ -13,26 +18,84 @@ import (
 	"github.com/neoromantic/ai-usage/internal/snapshot"
 )
 
-// Grok reads the harness's own log, <home>/logs/unified.jsonl. Grok has no
-// one-shot command that prints the account or the quota, but each start logs
-// the signed-in user id, and each billing refresh logs the credit usage for
-// the current period. Only those two kinds of line are decoded, and only the
-// user id and the credit fields are kept. A user with no credit usage in the
-// log yet has no quota reading, which a NoQuotaError says.
-func Grok(home string) (Reading, error) {
+// Grok's daemon can report the current plan. The log still names the
+// account and holds the last dated reading when the daemon is unavailable.
+func Grok(ctx context.Context, env Env, home string) (Reading, error) {
+	var dir string
+	if env.run != nil {
+		dir = env.run.cacheDir
+	}
+	r, err := grokLog(home, dir)
+	if r.Account == "" {
+		return r, err
+	}
+	if runtime.GOOS != "windows" {
+		_, daemonErr := os.Stat(filepath.Join(home, "leader.sock.daemon"))
+		_, leaderErr := os.Stat(filepath.Join(home, "leader.sock"))
+		if daemonErr != nil && leaderErr != nil {
+			return r, err
+		}
+	}
+	fresh, readErr := env.readQuota("grok:"+r.Account, func() (Reading, error) {
+		var reply struct {
+			Status, Plan, Period, ResetsAt string
+			UsedPercent                    *float64
+			PartialFailure                 any
+		}
+		set := []string{"GROK_HOME", home, "GROK_LEADER_SOCKET", ""}
+		if e := env.usageJSON(ctx, "grok", set, &reply); e != nil {
+			return Reading{}, e
+		}
+		if reply.Status != "ok" || reply.PartialFailure != nil || reply.UsedPercent == nil || *reply.UsedPercent < 0 {
+			return Reading{}, &NoQuotaError{Msg: "grok reported no plan percentage"}
+		}
+		w := snapshot.Window{Name: "credits", Percent: *reply.UsedPercent, ResetsAt: parseTime(reply.ResetsAt)}
+		switch strings.ToLower(reply.Period) {
+		case "weekly":
+			w.Name, w.Minutes = "7d credits", 10080
+		case "monthly":
+			w.Name = "month credits"
+		}
+		return Reading{Account: r.Account, Plan: reply.Plan, Quota: &Quota{At: env.now(), Source: "harness", Windows: []snapshot.Window{w}}}, nil
+	})
+	if readErr == nil {
+		return fresh, nil
+	}
+	if r.Quota == nil {
+		return r, readErr
+	}
+	return r, nil
+}
+
+func grokLog(home, dir string) (Reading, error) {
 	files, _ := filepath.Glob(filepath.Join(home, "logs", "unified*.jsonl"))
 	if len(files) == 0 {
 		return Reading{}, errors.New("grok log not found; account unknown")
 	}
-	sort.Strings(files)
+	key := sha256.Sum256([]byte(home))
+	cache := logs.LoadLogCache[grokScan](dir, fmt.Sprintf("grok-billing-%x", key[:8]), 1)
 
 	var st grokScan
 	var readErr error
 	for _, f := range files {
-		if err := st.scan(f); err != nil {
+		info, err := os.Stat(f)
+		if err != nil {
 			readErr = err
+			continue
 		}
+		var part grokScan
+		_, err = cache.Read(f, info, &part, func(r io.Reader) (int64, error) {
+			_, tail, err := logs.ScanLines(r, maxGrokLine, part.add, true)
+			return tail, err
+		})
+		if err != nil {
+			readErr = err
+			continue
+		}
+		st.Auths = append(st.Auths, part.Auths...)
+		st.Billings = append(st.Billings, part.Billings...)
 	}
+	_ = cache.Save()
 	r := Reading{Account: st.newestUser(func(grokAuth) bool { return true })}
 	if r.Account == "" {
 		if readErr != nil {
@@ -44,7 +107,7 @@ func Grok(home string) (Reading, error) {
 	if b == nil {
 		return r, &NoQuotaError{Msg: GrokNoCredits}
 	}
-	r.Plan, r.Quota = b.plan, b.quota
+	r.Plan, r.Quota = b.Plan, b.Quota
 	return r, nil
 }
 
@@ -53,22 +116,22 @@ func Grok(home string) (Reading, error) {
 const GrokNoCredits = "grok has logged no credit usage yet"
 
 type grokAuth struct {
-	at   time.Time
-	pid  int
-	user string
+	At   time.Time
+	PID  int
+	User string
 }
 
 type grokBilling struct {
-	pid   int
-	plan  string
-	quota *Quota
+	PID   int
+	Plan  string
+	Quota *Quota
 }
 
 // grokScan keeps both kinds of line from every file and pairs them only
 // after all files are read, so rotated files can come in any order.
 type grokScan struct {
-	auths    []grokAuth
-	billings []*grokBilling
+	Auths    []grokAuth
+	Billings []*grokBilling
 }
 
 type grokLogLine struct {
@@ -82,11 +145,6 @@ type grokLogLine struct {
 // a longer line is read squeezed, or skipped when it is still longer, instead
 // of ending the scan before the newest ones.
 const maxGrokLine = 1 << 20
-
-func (s *grokScan) scan(path string) error {
-	_, err := logs.ForEachLine(path, maxGrokLine, s.add)
-	return err
-}
 
 func (s *grokScan) add(line []byte) {
 	isUser := bytes.Contains(line, []byte(`"auth init user_info check"`))
@@ -106,10 +164,10 @@ func (s *grokScan) add(line []byte) {
 		if json.Unmarshal(row.Ctx, &c) != nil || c.UserID == "" {
 			return
 		}
-		s.auths = append(s.auths, grokAuth{at: row.TS.UTC(), pid: row.PID, user: c.UserID})
+		s.Auths = append(s.Auths, grokAuth{At: row.TS.UTC(), PID: row.PID, User: c.UserID})
 	case "billing: fetched credits config":
 		if b := grokBillingLine(row); b != nil {
-			s.billings = append(s.billings, b)
+			s.Billings = append(s.Billings, b)
 		}
 	}
 }
@@ -117,15 +175,15 @@ func (s *grokScan) add(line []byte) {
 // newestUser is the user of the newest sign-in line that keep accepts.
 func (s *grokScan) newestUser(keep func(grokAuth) bool) string {
 	var best *grokAuth
-	for i := range s.auths {
-		if a := &s.auths[i]; keep(*a) && (best == nil || !a.at.Before(best.at)) {
+	for i := range s.Auths {
+		if a := &s.Auths[i]; keep(*a) && (best == nil || !a.At.Before(best.At)) {
 			best = a
 		}
 	}
 	if best == nil {
 		return ""
 	}
-	return best.user
+	return best.User
 }
 
 // billingFor is the newest billing line not known to belong to someone else.
@@ -134,11 +192,11 @@ func (s *grokScan) newestUser(keep func(grokAuth) bool) string {
 // sign-in left in the log is taken as this user's.
 func (s *grokScan) billingFor(user string) *grokBilling {
 	var best *grokBilling
-	for _, b := range s.billings {
+	for _, b := range s.Billings {
 		if owner := s.ownerOf(b); owner != "" && owner != user {
 			continue
 		}
-		if best == nil || !b.quota.At.Before(best.quota.At) {
+		if best == nil || !b.Quota.At.Before(best.Quota.At) {
 			best = b
 		}
 	}
@@ -146,10 +204,10 @@ func (s *grokScan) billingFor(user string) *grokBilling {
 }
 
 // ownerOf is the user the same process signed in as last before the billing
-// line. Pids are reused, so a sign-in after the line does not count.
+// line. PIDs are reused, so a sign-in after the line does not count.
 func (s *grokScan) ownerOf(b *grokBilling) string {
 	return s.newestUser(func(a grokAuth) bool {
-		return a.pid == b.pid && !a.at.After(b.quota.At)
+		return a.PID == b.PID && !a.At.After(b.Quota.At)
 	})
 }
 
@@ -190,8 +248,8 @@ func grokBillingLine(row grokLogLine) *grokBilling {
 		w.Name = "credits"
 	}
 	return &grokBilling{
-		pid:   row.PID,
-		plan:  c.SubscriptionTier,
-		quota: &Quota{At: row.TS.UTC(), Source: "log", Windows: []snapshot.Window{w}},
+		PID:   row.PID,
+		Plan:  c.SubscriptionTier,
+		Quota: &Quota{At: row.TS.UTC(), Source: "log", Windows: []snapshot.Window{w}},
 	}
 }

@@ -44,9 +44,9 @@ func sameRead(t *testing.T, got Result, homes ...string) {
 	}
 }
 
-func cachedFiles(t *testing.T, dir string) map[string]claudeEntry {
+func cachedFiles(t *testing.T, dir string) map[string]logEntry[claudeState] {
 	t.Helper()
-	c := loadClaudeCache(dir)
+	c := LoadLogCache[claudeState](dir, "claude", claudeCacheVersion)
 	if c.prev == nil {
 		t.Fatal("no cache")
 	}
@@ -71,7 +71,7 @@ func TestClaudeCacheUnchanged(t *testing.T) {
 		t.Fatalf("first read parsed %d bytes, want %d", parsed, want)
 	}
 	if runtime.GOOS != "windows" {
-		for path, mode := range map[string]os.FileMode{dir: os.ModeDir | 0o700, filepath.Join(dir, claudeCacheName): 0o600} {
+		for path, mode := range map[string]os.FileMode{dir: os.ModeDir | 0o700, filepath.Join(dir, fmt.Sprintf("claude-v%d.gob", claudeCacheVersion)): 0o600} {
 			if info, err := os.Stat(path); err != nil || info.Mode() != mode {
 				t.Fatalf("%s: %v, %v", path, info.Mode(), err)
 			}
@@ -90,7 +90,7 @@ func TestClaudeCacheUnchanged(t *testing.T) {
 		t.Fatalf("session = %+v, home %+v", s, res.Homes[c.home])
 	}
 	noLeak(t, res)
-	if b, err := os.ReadFile(filepath.Join(dir, claudeCacheName)); err != nil || bytes.Contains(b, []byte("SECRET")) {
+	if b, err := os.ReadFile(filepath.Join(dir, fmt.Sprintf("claude-v%d.gob", claudeCacheVersion))); err != nil || bytes.Contains(b, []byte("SECRET")) {
 		t.Fatalf("the cache carries log text, or %v", err)
 	}
 }
@@ -179,8 +179,7 @@ func TestClaudeCacheRewritten(t *testing.T) {
 		})
 	}
 
-	// A log read while a line was half written is parsed again in full
-	// once the line is done, so the half is not counted as malformed twice.
+	// The next read starts at the half-written line, not the start of the file.
 	c := newClaudeCorpus(t)
 	dir := t.TempDir()
 	half := msg[:len(msg)/2]
@@ -201,7 +200,7 @@ func TestClaudeCacheRewritten(t *testing.T) {
 	}
 	res, parsed := readCached(dir, c.home)
 	sameRead(t, res, c.home)
-	if want := sizes(t, c.main); parsed != want || res.Homes[c.home].Malformed != 1 {
+	if want := int64(len(msg) + 1); parsed != want || res.Homes[c.home].Malformed != 1 {
 		t.Fatalf("parsed %d bytes, want %d; malformed %d", parsed, want, res.Homes[c.home].Malformed)
 	}
 }
@@ -254,7 +253,7 @@ func TestClaudeCacheDamaged(t *testing.T) {
 				files[p] = e
 			}
 			var buf bytes.Buffer
-			if err := gob.NewEncoder(&buf).Encode(claudeCacheFile{Version: claudeCacheVersion - 1, Files: files}); err != nil {
+			if err := gob.NewEncoder(&buf).Encode(cacheFile[claudeState]{Version: claudeCacheVersion - 1, Files: files}); err != nil {
 				t.Fatal(err)
 			}
 			if err := os.WriteFile(path, buf.Bytes(), 0o600); err != nil {
@@ -265,7 +264,7 @@ func TestClaudeCacheDamaged(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
 			readCached(dir, c.home)
-			damage(t, filepath.Join(dir, claudeCacheName))
+			damage(t, filepath.Join(dir, fmt.Sprintf("claude-v%d.gob", claudeCacheVersion)))
 			res, parsed := readCached(dir, c.home)
 			sameRead(t, res, c.home)
 			if parsed != all {

@@ -33,7 +33,7 @@ struct LimitsView: View {
         if groups.isEmpty {
             VStack(spacing: 4) {
                 Text("No subscriptions yet").foregroundStyle(.secondary)
-                Text("Claude Code, Codex and Grok appear after their first use.")
+                Text("Claude Code, Codex, Grok and Antigravity appear after their first use.")
                     .font(.subheadline)
                     .foregroundStyle(.tertiary)
             }

@@ -7,9 +7,9 @@ const root = resolve(import.meta.dir, "../..");
 const out = join(root, "docs/demo");
 const tmp = mkdtempSync(join(tmpdir(), "ai-usage-shots-"));
 const bin = join(tmp, "ai-usage");
-const session = "ai-usage-shots";
+const session = `ai-usage-shots-${process.pid}`;
 const release = "v0.5.0";
-const tmuxSocket = "ai-usage-shots";
+const tmuxSocket = session;
 
 type Theme = "dark" | "light";
 
@@ -29,6 +29,7 @@ type Shot = {
 };
 
 const shots: Shot[] = [
+  { name: "antigravity", from: "antigravity.json", cols: 110, typed: "ai-usage" },
   { name: "team", from: "team.json", cols: 124, typed: "ai-usage", social: true },
   { name: "team-light", from: "team.json", cols: 124, typed: "ai-usage", theme: "light" },
   {
@@ -558,6 +559,8 @@ try {
   if (wanted("tour")) await shootTour();
 } finally {
   await tmux("kill-server");
-  await $`agent-browser --session ${session} close`.quiet().nothrow();
+  await $`agent-browser --engine chrome --headed false --session ${session} close`
+    .quiet()
+    .nothrow();
   rmSync(tmp, { recursive: true, force: true });
 }

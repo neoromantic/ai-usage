@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/neoromantic/ai-usage/internal/schedule"
+	"github.com/neoromantic/ai-usage/internal/snapshot"
 	"github.com/neoromantic/ai-usage/internal/view"
 )
 
@@ -76,7 +77,7 @@ func TestStatusBeforeTheFirstRun(t *testing.T) {
 	d.ok("collect", "--offline")
 	cron.tab = schedule.Line(exe, d.dir, "/usr/bin") + "\n"
 	sj, _ = d.status()
-	if sj.Collector == nil || len(sj.Sources) != 4 || !sj.Install.Collected || sj.Install.Schedule.State != "active" || *sj.Install.Schedule.Program != exe {
+	if sj.Collector == nil || len(sj.Sources) != len(snapshot.Providers) || !sj.Install.Collected || sj.Install.Schedule.State != "active" || *sj.Install.Schedule.Program != exe {
 		t.Fatalf("after the first run: %+v", sj)
 	}
 	cron.tab = ""

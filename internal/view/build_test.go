@@ -97,6 +97,7 @@ func keys(prefix string, v any, out map[string]bool) {
 func TestJSONFieldNamesAreStable(t *testing.T) {
 	start := now.Add(-5 * 24 * time.Hour)
 	st := emptyState()
+	st.Sources["claude"] = state.Source{Status: "ok", Models: []string{"claude-test"}}
 	st.LastError, st.LastErrorAt = "x", now
 	st.Relay.LastError = "y"
 	st.Update = state.Update{CheckedAt: now, Latest: "v9.0.0", Installed: "v9.0.0", Error: "z"}
@@ -233,7 +234,7 @@ providers.accounts.sessions providers.accounts.state providers.accounts.tokens p
 providers.accounts.tokens.cache_write providers.accounts.tokens.input providers.accounts.tokens.output
 providers.accounts.transcript_gaps providers.accounts.transcript_gaps.null_snapshots providers.accounts.transcript_gaps.over_tracked
 providers.accounts.usage providers.accounts.usage.30d providers.accounts.usage.7d providers.accounts.usage.90d providers.accounts.usage.today
-providers.covered_since providers.error providers.homes providers.provider providers.status
+providers.covered_since providers.error providers.homes providers.models providers.provider providers.status
 schema_version
 team team.devices team.devices.age_seconds team.devices.behind_since team.devices.burn team.devices.burn.30d team.devices.burn.7d team.devices.burn.90d team.devices.burn.today
 team.devices.burn_estimated team.devices.collected_at team.devices.collector_version

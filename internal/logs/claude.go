@@ -6,23 +6,29 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/neoromantic/ai-usage/internal/meter"
 	"github.com/neoromantic/ai-usage/internal/snapshot"
 )
 
+const claudeCacheVersion = 3
+
+var claudeParsed atomic.Int64
+
 // claudeFiles parses the session files in <home>/projects, for countClaude.
 // Streaming snapshots that share a message id count once, as the last snapshot.
 // Files anywhere under <session>/subagents roll into that session, and so does
 // a top-level sidechain file that names another session.
 // Anthropic reports input_tokens without cache reads, so no adjustment is needed.
-func claudeFiles(home string, since time.Time, cache *claudeCache) ([]*claudeFile, HomeRead) {
+func claudeFiles(home string, since time.Time, cache *LogCache[claudeState]) ([]*claudeFile, HomeRead) {
 	root, err := resolveDir(filepath.Join(home, "projects"))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, HomeRead{}
@@ -37,9 +43,16 @@ func claudeFiles(home string, since time.Time, cache *claudeCache) ([]*claudeFil
 
 	var out HomeRead
 	var files []*claudeFile
-	read := func(path, id, parent string, mod time.Time) {
-		f, err := cache.parse(path, id, parent)
-		f.sess.Updated = f.updated(mod)
+	read := func(path, id, parent string, info fs.FileInfo) {
+		f := &claudeFile{path: path, sess: Session{ID: id, ParentID: parent}}
+		n, err := cache.Read(path, info, &f.claudeState, func(r io.Reader) (int64, error) {
+			long, tail, err := ScanLines(r, maxLineBytes, newClaudeParse(f).line, true)
+			f.Long += long
+			return tail, err
+		})
+		claudeParsed.Add(n)
+		f.done()
+		f.sess.Updated = f.updated(info.ModTime())
 		f.sess.Home = home
 		out.add(f.Bad, f.Long, err)
 		files = append(files, f)
@@ -68,9 +81,9 @@ func claudeFiles(home string, since time.Time, cache *claudeCache) ([]*claudeFil
 				continue
 			}
 			id := strings.TrimSuffix(name, ".jsonl")
-			read(filepath.Join(dir, name), id, "", info.ModTime())
+			read(filepath.Join(dir, name), id, "", info)
 			walkLogs(filepath.Join(dir, id, "subagents"), &out.Unreadable, isJSONL, func(file, rel string, info fs.FileInfo) {
-				read(file, id+"/"+rel, id, info.ModTime())
+				read(file, id+"/"+rel, id, info)
 			})
 		}
 	}
@@ -228,6 +241,7 @@ type claudeFile struct {
 // claudeState is what a file's lines have told its parse so far. The parse
 // cache keeps it, so the next run parses only the lines written since.
 type claudeState struct {
+	Models modelNames
 	// Project is the first working directory the lines name, and Start the
 	// first time.
 	Project string
@@ -323,6 +337,7 @@ func newClaudeParse(f *claudeFile) *claudeParse {
 // done fills in the session fields the file's lines decide.
 func (f *claudeFile) done() *claudeFile {
 	f.sess.Project = f.Project
+	f.sess.models = f.Models
 	// Older Claude Code wrote sub-agent transcripts beside the session they belong to.
 	if f.sess.ParentID == "" && f.SidechainOf != "" && f.SidechainOf != f.sess.ID {
 		f.sess.ParentID = f.SidechainOf
@@ -377,6 +392,9 @@ func (p *claudeParse) decode(line []byte) {
 
 func (p *claudeParse) costState(row claudeLine) {
 	if p.parent == "" && row.SessionID == p.id {
+		for model := range row.ModelUsage {
+			p.f.Models.add(model)
+		}
 		p.f.Tracked, p.f.Tracks = row.tracked(), true
 		p.f.TrackedAt = cmp.Or(parseTime(row.Timestamp), p.f.Last)
 	}
@@ -405,6 +423,7 @@ func (p *claudeParse) message(row claudeLine) {
 		p.f.Anon++
 		msgID = fmt.Sprintf("\x00anon-%d", p.f.Anon)
 	}
+	p.f.Models.add(row.Message.Model)
 	u := row.Message.Usage
 	at := parseTime(row.Timestamp)
 	m := claudeMsg{
@@ -458,7 +477,8 @@ type claudeLine struct {
 	IsSidechain bool   `json:"isSidechain"`
 	Timestamp   string `json:"timestamp"`
 	Message     *struct {
-		ID string `json:"id"`
+		ID    string `json:"id"`
+		Model string `json:"model"`
 		// StopReason stays raw to tell null from a missing field.
 		StopReason json.RawMessage `json:"stop_reason"`
 		Usage      *struct {

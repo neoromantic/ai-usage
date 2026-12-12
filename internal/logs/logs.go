@@ -1,15 +1,17 @@
 // Package logs reads token counts the harnesses already wrote to disk.
 //
-// It opens session logs, the Hermes session table, and the account ids in
-// Codex's thread table, and nothing else in a harness home. It never writes
-// there. Prompts, tool arguments, and message text are skipped at the line
-// filter and never decoded into memory we keep. A Reader may keep what it
-// parsed of Claude's logs in a cache of its own, outside every home.
+// It reads session logs, the Hermes session table, Antigravity generation
+// and step metadata, and the account ids in Codex's thread table. It never
+// writes to a harness home. Prompts, tool arguments and message text never
+// enter the saved state. A Reader may keep what it
+// parsed of the logs in a cache of its own, outside every home.
 package logs
 
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/neoromantic/ai-usage/internal/meter"
@@ -21,6 +23,7 @@ type Tokens = snapshot.Tokens
 
 // Session is one root session after sub-agents are rolled in.
 type Session struct {
+	models   modelNames
 	ID       string
 	ParentID string
 	Project  string
@@ -101,8 +104,19 @@ func fitHours(s *Session) {
 	s.Hours.ScaleTo(total, HourOf(s.Updated))
 }
 
+type modelNames []string
+
+func (m *modelNames) add(name string) {
+	name = strings.TrimSpace(name)
+	if name != "" && name != "<synthetic>" && name != "unknown" && !slices.Contains(*m, name) {
+		*m = append(*m, name)
+	}
+}
+
 // Result is a read.
 type Result struct {
+	// Models names the models the local logs identify. It never goes to the relay.
+	Models   []string
 	Sessions []Session
 	// Homes is how each home's read went.
 	Homes map[string]HomeRead
@@ -113,8 +127,9 @@ type Result struct {
 type HomeRead struct {
 	// Err is set when the home could not be read. Sessions read before the
 	// error are still in the result.
-	Err       error
-	Malformed int
+	Err        error
+	Malformed  int
+	Incomplete int
 	// TooLong counts the lines skipped for being too long to read even
 	// squeezed, which may have held usage.
 	TooLong    int
@@ -155,7 +170,7 @@ func ReadHomes(provider string, homes []string, since time.Time) Result {
 
 // Reader reads logs. The zero Reader parses every log in full.
 type Reader struct {
-	// CacheDir, when set, keeps what a read parsed of each Claude log, so
+	// CacheDir, when set, keeps what a read parsed of each log, so
 	// the next read skips a log that has not changed and parses only the
 	// lines added to one that grew. One read at a time may use it.
 	CacheDir string
@@ -167,7 +182,7 @@ func (r Reader) ReadHomes(provider string, homes []string, since time.Time) Resu
 	var raw []Session
 	switch provider {
 	case "claude":
-		cache := loadClaudeCache(r.CacheDir)
+		cache := LoadLogCache[claudeState](r.CacheDir, "claude", claudeCacheVersion)
 		var files []*claudeFile
 		failed := false
 		// Homes that share one projects folder, through a symlink, read it
@@ -192,15 +207,22 @@ func (r Reader) ReadHomes(provider string, homes []string, since time.Time) Resu
 		// so it stays as it was. It only saves time: one that cannot be
 		// written is no error.
 		if !failed {
-			_ = cache.save()
+			_ = cache.Save()
 		}
 		raw = countClaude(files)
 	case "codex":
-		raw = readCodexHomes(homes, since, res.Homes)
-	case "grok", "hermes":
-		read := readGrok
-		if provider == "hermes" {
-			read = readHermes
+		raw = readCodexHomes(homes, since, res.Homes, r.CacheDir)
+	case "grok", "antigravity", "hermes":
+		read := readHermes
+		switch provider {
+		case "grok":
+			cache := LoadLogCache[grokState](r.CacheDir, "grok", 1)
+			defer cache.Save()
+			read = func(h string, since time.Time) ([]Session, HomeRead) { return readGrok(h, since, cache) }
+		case "antigravity":
+			cache := LoadLogCache[agyState](r.CacheDir, "antigravity", 1)
+			defer cache.Save()
+			read = func(h string, since time.Time) ([]Session, HomeRead) { return readAntigravity(h, since, cache) }
 		}
 		for _, h := range homes {
 			sessions, hr := read(h, since)
@@ -215,6 +237,15 @@ func (r Reader) ReadHomes(provider string, homes []string, since time.Time) Resu
 			res.Homes[h] = HomeRead{Err: fmt.Errorf("unknown provider %s", provider)}
 		}
 	}
+	var models modelNames
+	for i := range raw {
+		for _, name := range raw[i].models {
+			models.add(name)
+		}
+		raw[i].models = nil
+	}
+	slices.Sort(models)
+	res.Models = models
 	res.Sessions = rollup(dedupeSessions(raw))
 	for i := range res.Sessions {
 		s := &res.Sessions[i]

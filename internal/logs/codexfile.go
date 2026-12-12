@@ -4,48 +4,55 @@ import (
 	"bytes"
 	"cmp"
 	"encoding/json"
+	"io"
+	"io/fs"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"time"
+
+	"github.com/klauspost/compress/zstd"
 
 	"github.com/neoromantic/ai-usage/internal/meter"
 )
 
-// codexFile is what one rollout file says about its own thread.
-type codexFile struct {
-	path string
-	home string
-	// mirrors are the other homes the same file is linked into.
-	mirrors []string
-	id      string
-	parent  string
-	project string
-	// links are other thread ids whose history this file may replay.
-	links   []string
-	start   time.Time
-	updated time.Time
-	events  []codexCount
-	// unrepeated are this thread's usage records no token_count repeats.
-	unrepeated []codexRecord
-	// pending is the last record, until the next token_count settles it.
-	pending *codexRecord
-	// limits is the newest reading per limit id.
-	limits map[string]*Limits
-	fresh  bool
-	// root is set on a file too old to read for itself that a read thread
-	// names as its parent: the family's session is reported under it.
-	root bool
-	// source is the thread a fork was forked from. replayAt is the time of
-	// the last line of the history it replays as it starts, while it is
-	// still replaying it.
-	source   string
-	replayAt time.Time
-	// own and hours are what this file counts once replays are matched.
-	own   Tokens
-	hours meter.Hours
-	// pooled is a thread BB's Account Pooler served.
-	pooled bool
+// A codexState is one rollout before matching replays. The (total, last)
+// pairs and their hours are needed even for a thread without a fork yet:
+// a new file can replay any prefix of it on a later run.
+type codexState struct {
+	Models              modelNames
+	ID, Parent, Project string
+	HaveMeta, Pooled    bool
+	Links               []string
+	Start               time.Time
+	Source              string
+	ReplayAt            time.Time
+	Events              []codexCount
+	Unrepeated          []codexRecord
+	// Leave the last response pending even at EOF. The token_count
+	// that repeats it may arrive after the collector has exited.
+	Pending   *codexRecord
+	Limits    map[string]*Limits
+	Bad, Long int
 }
+
+// Everything else depends on which files are present in this run.
+type codexFile struct {
+	codexState
+	path, home  string
+	mirrors     []string
+	updated     time.Time
+	fresh, root bool
+	own         Tokens
+	hours       meter.Hours
+}
+
+type codexReader struct {
+	cache   *LogCache[codexState]
+	decoder *zstd.Decoder
+}
+
+var codexParsed atomic.Int64
 
 // poolProvider is the model provider BB names in the config of the Codex
 // app-server it routes through its Account Pooler's hub, which picks one of
@@ -55,68 +62,87 @@ const poolProvider = "bb-account-pool"
 
 // codexRecord is one response's usage from a token_usage_record line.
 type codexRecord struct {
-	response string
-	usage    codexUsage
-	at       time.Time
+	Response string
+	Usage    codexUsage
+	Hour     int64
 }
 
-// parseCodex reads a rollout file. It returns the file, how many of its
-// lines were malformed, how many were too long to read, and why it could not
-// be read.
-func parseCodex(path string) (f *codexFile, malformed, long int, err error) {
-	f = &codexFile{path: path}
-	haveMeta := false
-	long, err = ForEachLine(path, maxLineBytes, func(line []byte) {
-		// One marker finds token_count and token_usage_record lines alike.
-		// Rollouts run to gigabytes, and each marker is a pass over them.
-		if !bytes.Contains(line, []byte(`"session_meta"`)) && !bytes.Contains(line, []byte(`"token_`)) {
-			return
-		}
-		var row codexLine
-		if json.Unmarshal(line, &row) != nil {
-			malformed++
-			return
-		}
-		switch {
-		case row.Type == "session_meta":
-			// A fork copies its parent's session_meta after its own.
-			if !haveMeta {
-				haveMeta = true
-				f.meta(row)
+func (r *codexReader) parse(path string, info fs.FileInfo) (*codexFile, error) {
+	f := &codexFile{path: path}
+	n, err := r.cache.Read(path, info, &f.codexState, func(in io.Reader) (int64, error) {
+		compressed := strings.HasSuffix(path, ".zst")
+		if compressed {
+			var err error
+			if r.decoder == nil {
+				r.decoder, err = zstd.NewReader(in, zstd.WithDecoderConcurrency(1), zstd.WithDecoderMaxMemory(64<<20))
+			} else {
+				err = r.decoder.Reset(in)
 			}
-		case row.Type == "token_usage_record":
-			f.record(row)
-		case row.Payload.Type == "token_count":
-			f.count(row)
+			if err != nil {
+				return 0, err
+			}
+			in = r.decoder
 		}
+		long, tail, err := ScanLines(in, maxLineBytes, f.line, true)
+		f.Long += long
+		if compressed {
+			// Codex materializes the plain file again before appending.
+			tail = -1
+		}
+		return tail, err
 	})
-	// The newest record's token_count may not be written yet. It will repeat it.
+	codexParsed.Add(n)
+	// Settle only the copy for this read, leaving the cache pending.
 	f.settle(nil)
-	return f, malformed, long, err
+	return f, err
+}
+
+func (f *codexFile) line(line []byte) {
+	if !bytes.Contains(line, []byte(`"token_`)) && !bytes.Contains(line, []byte(`"session_meta"`)) && !bytes.Contains(line, []byte(`"turn_context"`)) {
+		return
+	}
+	var row codexLine
+	if json.Unmarshal(line, &row) != nil {
+		f.Bad++
+		return
+	}
+	switch {
+	case row.Type == "session_meta":
+		if !f.HaveMeta {
+			f.HaveMeta = true
+			f.meta(row)
+		}
+	case row.Type == "turn_context":
+		f.Models.add(row.Payload.Model)
+	case row.Type == "token_usage_record":
+		f.record(row)
+	case row.Payload.Type == "token_count":
+		f.count(row)
+	}
 }
 
 func (f *codexFile) meta(row codexLine) {
 	p := row.Payload
-	f.id = cmp.Or(p.ID, p.SessionID)
-	f.project = strings.TrimSpace(p.Cwd)
-	f.pooled = p.ModelProvider == poolProvider
-	f.parent = cmp.Or(spawnParent(p.Source), p.ParentThreadID)
+	f.ID = cmp.Or(p.ID, p.SessionID)
+	f.Project = strings.TrimSpace(p.Cwd)
+	f.Pooled = p.ModelProvider == poolProvider
+	f.Parent = cmp.Or(spawnParent(p.Source), p.ParentThreadID)
 	// session_id names the root thread of a sub-agent.
-	if f.parent == "" && p.SessionID != "" && p.SessionID != f.id {
-		f.parent = p.SessionID
+	if f.Parent == "" && p.SessionID != "" && p.SessionID != f.ID {
+		f.Parent = p.SessionID
 	}
-	for _, id := range []string{f.parent, p.SessionID, p.ForkedFromID, historyThread(p.HistoryBase)} {
-		if id != "" && id != f.id {
-			f.links = append(f.links, id)
+	for _, id := range []string{f.Parent, p.SessionID, p.ForkedFromID, historyThread(p.HistoryBase)} {
+		if id != "" && id != f.ID {
+			f.Links = append(f.Links, id)
 		}
 	}
 	if t := parseTime(p.Timestamp); !t.IsZero() {
-		f.start = t
+		f.Start = t
 	} else if t := parseTime(row.Timestamp); !t.IsZero() {
-		f.start = t
+		f.Start = t
 	}
-	if p.ForkedFromID != "" && p.ForkedFromID != f.id {
-		f.source, f.replayAt = p.ForkedFromID, f.start
+	if p.ForkedFromID != "" && p.ForkedFromID != f.ID {
+		f.Source, f.ReplayAt = p.ForkedFromID, f.Start
 	}
 }
 
@@ -132,51 +158,51 @@ const forkReplayGap = time.Second
 // replay.
 func (f *codexFile) replayed(at time.Time) bool {
 	switch {
-	case f.source == "":
+	case f.Source == "":
 		return false
-	case !at.IsZero() && at.Before(f.start):
+	case !at.IsZero() && at.Before(f.Start):
 		return true
-	case f.replayAt.IsZero():
+	case f.ReplayAt.IsZero():
 		return false
-	case at.IsZero() || at.Sub(f.replayAt) < forkReplayGap:
-		if at.After(f.replayAt) {
-			f.replayAt = at
+	case at.IsZero() || at.Sub(f.ReplayAt) < forkReplayGap:
+		if at.After(f.ReplayAt) {
+			f.ReplayAt = at
 		}
 		return true
 	}
-	f.replayAt = time.Time{}
+	f.ReplayAt = time.Time{}
 	return false
 }
 
 func (f *codexFile) count(row codexLine) {
 	at := parseTime(row.Timestamp)
-	if f.start.IsZero() {
-		f.start = at
+	if f.Start.IsZero() {
+		f.Start = at
 	}
 	// A replayed line's rate limits are the source's, read long before.
 	replay := f.replayed(at)
 	if bucket, l := row.Payload.RateLimits.reading(at); l != nil && !replay {
-		if f.limits == nil {
-			f.limits = map[string]*Limits{}
+		if f.Limits == nil {
+			f.Limits = map[string]*Limits{}
 		}
 		// later keeps its first argument on a tie, so a newer line read at
 		// the same time wins.
-		f.limits[bucket] = later(l, f.limits[bucket])
+		f.Limits[bucket] = later(l, f.Limits[bucket])
 	}
 	info := row.Payload.Info
 	if info == nil || info.Total == nil {
 		return
 	}
-	ev := codexEvent{total: *info.Total}
+	ev := codexEvent{Total: *info.Total}
 	if info.Last != nil {
-		ev.last, ev.hasLast = *info.Last, true
+		ev.Last, ev.HasLast = *info.Last, true
 	}
 	f.settle(&ev)
 	// A notification that repeats the previous line adds nothing; skip storing it.
-	if n := len(f.events); n > 0 && f.events[n-1].event == ev {
+	if n := len(f.Events); n > 0 && f.Events[n-1].Event == ev {
 		return
 	}
-	f.events = append(f.events, codexCount{event: ev, at: at, replay: replay})
+	f.Events = append(f.Events, codexCount{Event: ev, Hour: HourOf(at), Replay: replay})
 }
 
 // record holds a response's usage until the next token_count shows whether it
@@ -184,42 +210,43 @@ func (f *codexFile) count(row codexLine) {
 // id; the parent's file counts those.
 func (f *codexFile) record(row codexLine) {
 	p := row.Payload
-	if p.Usage == nil || p.ResponseID == "" || (p.ThreadID != "" && f.id != "" && p.ThreadID != f.id) {
+	if p.Usage == nil || p.ResponseID == "" || (p.ThreadID != "" && f.ID != "" && p.ThreadID != f.ID) {
 		return
 	}
 	f.settle(nil)
-	f.pending = &codexRecord{response: p.ResponseID, usage: *p.Usage, at: parseTime(row.Timestamp)}
+	f.Models.add(p.Model)
+	f.Pending = &codexRecord{Response: p.ResponseID, Usage: *p.Usage, Hour: HourOf(parseTime(row.Timestamp))}
 }
 
 // settle keeps the pending record unless ev, the next token_count, repeats
 // it as its last usage. A token_count without last usage counts by its total,
 // which already holds the record's request.
 func (f *codexFile) settle(ev *codexEvent) {
-	if f.pending == nil {
+	if f.Pending == nil {
 		return
 	}
-	if ev == nil || (ev.hasLast && ev.last != f.pending.usage) {
-		f.unrepeated = append(f.unrepeated, *f.pending)
+	if ev == nil || (ev.HasLast && ev.Last != f.Pending.Usage) {
+		f.Unrepeated = append(f.Unrepeated, *f.Pending)
 	}
-	f.pending = nil
+	f.Pending = nil
 }
 
 // codexCount is one token_count line and when it was written. replay marks
 // one of the history a fork replayed as it started, which counts only as a
 // match for its source's own lines.
 type codexCount struct {
-	event  codexEvent
-	at     time.Time
-	replay bool
+	Event  codexEvent
+	Hour   int64
+	Replay bool
 }
 
 // codexEvent is what one token_count line counts. It is also the key that
 // matches a repeated or replayed request, which a replay writes at another
 // time.
 type codexEvent struct {
-	total   codexUsage
-	last    codexUsage
-	hasLast bool
+	Total   codexUsage
+	Last    codexUsage
+	HasLast bool
 }
 
 type codexUsage struct {
@@ -315,5 +342,6 @@ type codexLine struct {
 		// ModelProvider names the model provider the thread asks, from
 		// Codex's config: "openai", or poolProvider.
 		ModelProvider string `json:"model_provider"`
+		Model         string `json:"model"`
 	} `json:"payload"`
 }

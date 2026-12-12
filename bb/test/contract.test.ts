@@ -70,6 +70,20 @@ describe.each(["team.json", "solo.json", "homebrew.json"])("%s", (name) => {
   });
 });
 
+test("Antigravity keeps the two model groups and their separate resets", () => {
+  const report = readReport(demo("antigravity.json"));
+  const account = report.team.providers.find((p) => p.provider === "antigravity")!.accounts[0]!;
+  expect(account.label).toBe("unknown");
+  expect(account.plan).toBeNull();
+  expect(account.usage["7d"]).toBeGreaterThan(0);
+  const windows = account.quota!.windows;
+  expect(windows).toHaveLength(4);
+  expect(windows.find((w) => w.name === "7d Gemini Models")?.percent).toBe(59);
+  expect(windows.find((w) => w.name === "5h Claude and GPT models")?.resets_at).toBe(
+    "2026-09-24T16:40:00Z",
+  );
+});
+
 test("a total with an estimated row in it is an estimate, as the app's", () => {
   const r = readReport(demo("team.json"));
   const estimated = r.team.matrix.rows.filter((row) => row.burn_estimated).map((row) => row.device);

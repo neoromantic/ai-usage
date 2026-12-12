@@ -57,6 +57,9 @@ func addCopy(have *Session, s Session) {
 }
 
 func fillFrom(dst *Session, src Session) {
+	for _, name := range src.models {
+		dst.models.add(name)
+	}
 	dst.ParentID = cmp.Or(dst.ParentID, src.ParentID)
 	dst.Project = cmp.Or(dst.Project, src.Project)
 	dst.Account = cmp.Or(dst.Account, src.Account)

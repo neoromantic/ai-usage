@@ -134,6 +134,7 @@ func Run(ctx context.Context, o Options) (*Result, error) {
 			return res, nil
 		}
 	}
+	o.Probe = o.Probe.Run(ctx, o.Dir.Path("cache"))
 	s := newSampler(o, cfg, st, now)
 	failed := s.collect(ctx, homes)
 	sample := sampleOf(st, s.growth, now)
@@ -430,7 +431,9 @@ func newSampler(o Options, cfg state.Config, st *state.State, now time.Time) *sa
 // collect reads every provider into the state and prunes it. It reports
 // whether an installed source failed.
 func (s *sampler) collect(ctx context.Context, homes map[string][]string) (failed bool) {
-	s.pool = s.PoolUse(ctx)
+	if len(homes["claude"])+len(homes["codex"]) > 0 {
+		s.pool = s.PoolUse(ctx)
+	}
 	for _, p := range snapshot.Providers {
 		src := s.source(ctx, p, homes[p])
 		s.st.Sources[p] = src
@@ -469,6 +472,7 @@ func (s *sampler) provider(ctx context.Context, p string, homes []string) state.
 	var res logs.Result
 	if len(homes) > 0 {
 		res = s.ReadLogs(p, homes, s.since)
+		src.Models = res.Models
 	}
 	notePooled(s.st, p, s.pooledEnv(p), res.Sessions, s.pool[p], s.now)
 	// partial means some home's read was incomplete, so a lower count than
@@ -484,6 +488,10 @@ func (s *sampler) provider(ctx context.Context, p string, homes []string) state.
 		}
 		if hr.Malformed > 0 {
 			errs = append(errs, fmt.Sprintf("%d malformed lines", hr.Malformed))
+		}
+		if hr.Incomplete > 0 {
+			errs = append(errs, fmt.Sprintf("%d incomplete usage records", hr.Incomplete))
+			partial = true
 		}
 		if hr.TooLong > 0 {
 			errs = append(errs, fmt.Sprintf("%d lines too long to read", hr.TooLong))

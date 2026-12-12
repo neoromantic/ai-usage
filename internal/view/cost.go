@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/neoromantic/ai-usage/internal/collect"
 	"github.com/neoromantic/ai-usage/internal/cost"
 	"github.com/neoromantic/ai-usage/internal/snapshot"
 )
@@ -250,7 +249,7 @@ func (m *merger) costSeen(t Team) []cost.Seen {
 	var out []cost.Seen
 	for _, tp := range t.Providers {
 		for _, a := range tp.Accounts {
-			if !a.Subscription || a.Label == collect.UnknownAccount {
+			if !a.Subscription || a.unidentified() {
 				continue
 			}
 			g := cost.Seen{Provider: tp.Provider, Label: a.Label, Here: a.Current, IdleSince: idleSince(a, m.now)}

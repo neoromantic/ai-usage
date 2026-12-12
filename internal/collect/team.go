@@ -247,6 +247,15 @@ func syncTeam(ctx context.Context, o Options, st *state.State, device string, do
 	}
 	var tries []try
 	fp := o.Relay.Key.Fingerprint()
+	if doc.HasAntigravity() {
+		until := latest(st.Relay.NoAntigravityUntil, NoProjectsUntil(st.Relay))
+		if wireGate(*cache, fp, device, until, now, func(v string) bool { return before(v, AntigravitySince) }).Open {
+			tries = append(tries, try{*doc, &st.Relay.NoAntigravityUntil})
+		}
+	}
+	full := doc
+	without := doc.WithoutAntigravity()
+	doc = &without
 	if doc.HasManyProjects() && ProjectsWire(*cache, fp, device, NoProjectsUntil(st.Relay), now).Open {
 		tries = append(tries, try{*doc, &st.Relay.NoProjectsUntil})
 	}
@@ -310,7 +319,7 @@ func syncTeam(ctx context.Context, o Options, st *state.State, device string, do
 	st.Relay.LastPullAt = now
 	next := TeamCache{PulledAt: now, Team: o.Relay.Key.Fingerprint()}
 	// This device is as this run built it, whatever the relay holds for it.
-	seen := []snapshot.Doc{*doc}
+	seen := []snapshot.Doc{*full}
 	since := map[string]time.Time{}
 	for _, d := range pulled.Devices {
 		since[d.Doc.Device] = d.Since
@@ -474,6 +483,10 @@ func historyAfter(prev map[string][]Point, docs []snapshot.Doc, key *team.Key, n
 		}
 		for _, a := range d.Accounts {
 			if label, err := key.Open(a.Label); err == nil && a.QuotaAt != nil && len(a.Windows) > 0 {
+				if a.Provider == "antigravity" && label == UnknownAccount {
+					// A device's ambient reading is not a team-wide subscription.
+					continue
+				}
 				k := HistoryKey(a.Provider, label)
 				readings[k] = append(readings[k], a)
 			}

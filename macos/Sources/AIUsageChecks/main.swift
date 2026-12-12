@@ -25,6 +25,11 @@ let demo = CommandLine.arguments.count > 1
 // Decoding.
 let team = try Report.decode(Data(contentsOf: demo.appendingPathComponent("team.json")))
 let solo = try Report.decode(Data(contentsOf: demo.appendingPathComponent("solo.json")))
+let agy = try Report.decode(Data(contentsOf: demo.appendingPathComponent("antigravity.json")))
+equal("local model names", agy.providers.first { $0.provider == "antigravity" }?.models, ["gemini-flash", "gemini-pro"])
+let groups = agy.teamAccount(provider: "antigravity", label: "unknown")?.quota?.windows
+equal("Antigravity quota groups", groups?.count, 4)
+equal("Gemini week", groups?.first { $0.name == "7d Gemini Models" }?.percent, 59)
 equal("team schema", team.schemaVersion, 4)
 equal("team generated_at", team.generatedAt, time("2026-09-24T13:40:00Z"))
 equal("team attention", team.attention.map(\.kind.rawValue), ["out", "out", "over", "over", "tight", "error", "error", "no_reading", "silent", "old", "check", "idle", "cost"])

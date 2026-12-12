@@ -356,6 +356,9 @@ func TestClaudeSubscription(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			if (r.Quota != nil) != (tc.billing != "") {
+				t.Errorf("quota for %q = %+v", r.Account, r.Quota)
+			}
 			if r.Plan != tc.plan || r.Billing != tc.billing || !r.SubscribedAt.Equal(tc.began) {
 				t.Errorf("plan %q, billing %q, began %v", r.Plan, r.Billing, r.SubscribedAt)
 			}

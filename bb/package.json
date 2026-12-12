@@ -1,7 +1,7 @@
 {
   "name": "@goodit/bb-plugin-ai-usage",
   "version": "0.11.0",
-  "description": "Your team's Claude Code, Codex and Grok subscriptions in BB: what is left of each limit, who used it, and what it costs, from ai-usage.",
+  "description": "See remaining Claude Code, Codex, Grok and Antigravity limits across your team in BB.",
   "keywords": [
     "ai-usage",
     "bb-plugin",
@@ -75,7 +75,7 @@
   },
   "bb": {
     "name": "AI Usage",
-    "description": "Shows your team's Claude Code, Codex and Grok subscriptions: what is left of each limit, when it runs out, who used it, and what it costs. Installs ai-usage on this machine when it is missing.",
+    "description": "Shows remaining limits for Claude Code, Codex, Grok and Antigravity, reset times and subscription costs. Installs ai-usage on this machine when it is missing.",
     "branding": {
       "icon": "./icons/ai-usage.svg",
       "experimental_icons": {
