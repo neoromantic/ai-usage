@@ -35,6 +35,9 @@ Use the project section's native commands for checks, offline tests and builds:
   callers that don't exist. Published interfaces change only as the release procedure allows.
 - No helpers or abstractions for logic with a single caller. More in the
   [code patterns standard](https://github.com/neoromantic/devkit/blob/main/docs/standards/code-patterns.md).
+- Where a `package.json` has a `mirrors` script, run `bun run mirrors` after committing a
+  TypeScript change: import each repeat it prints from its `source`, or keep the copy and say why
+  in the pull request ([Coherence](https://github.com/neoromantic/devkit/blob/main/docs/standards/coherence.md)).
 
 ### Definition of done
 
@@ -102,6 +105,7 @@ ai-usage is a Go command-line tool: a collector that the system scheduler runs e
 | `scripts/demo/` | the made-up reports and every picture in `docs/demo/` |
 | `scripts/prices/` | the weekly check of `internal/cost/prices.json` against the providers' pages, run by `.github/workflows/prices.yml` |
 | `scripts/verify.sh`, `.agents/skills/verify-ai-usage/` | the checks a change needs, and the skill that says how to prove a change, with a map of the features |
+| `tools/coherence/` | the pinned [Coherence](https://github.com/neoromantic/devkit/blob/main/docs/standards/coherence.md) mirror reading that `bun run mirrors` in `bb/` runs before a pull request: it lists the values and lists a branch wrote again in the plugin and `scripts/demo/` |
 | `docs/` | the JSON reference, the relay and its protocol, containers, releasing, the release notes in `docs/releases/`, and the demo in `docs/demo/` |
 | `install.sh`, `install.ps1`, `.github/` | the installers; CI, the release workflow, and their scripts, among them `.github/scripts/formula.sh`, the Homebrew formula, and `tap.sh`, which puts it in the tap `neoromantic/homebrew-tap` after each release |
 
