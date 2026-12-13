@@ -43,6 +43,7 @@
     "test": "bun scripts/sync-demo.ts && bun test",
     "lint": "oxlint --deny-warnings . \"$(cd ../scripts/demo && pwd)\"/*.ts",
     "check:knip": "knip",
+    "mirrors": "cd .. && bun install --cwd tools/coherence --frozen-lockfile --omit=optional --ignore-scripts >/dev/null && base=$(git merge-base origin/main HEAD) && DO_NOT_TRACK=1 COHERENCE_NO_UPDATE_CHECK=1 tools/coherence/node_modules/.bin/coherence query mirrors --no-history --json --base $base | jq -e --arg changed \"$(git diff --name-only $base HEAD)\" '.base.born | map(select(any(.sites[]; .file as $f | $changed | split(\"\\n\") | index($f))))'",
     "check": "bun fmt --check . ../scripts/demo/*.ts && bun run lint && bun run typecheck && bun run test && bun run build && bun run check:knip"
   },
   "dependencies": {
