@@ -660,7 +660,7 @@ Or, from a clone with the Vercel CLI logged in, run `sh scripts/deploy-relay.sh`
 | `ai-usage telemetry notice` | print the usage stats notice, once, on a terminal or for an AI agent, as the installers do |
 | `ai-usage feedback [--category KIND] [--contact HOW] MESSAGE` | tell ai-usage's maintainer what happened, in your words; see [Feedback](#feedback) |
 | `ai-usage feedback --agent [--category KIND] MESSAGE` | an AI agent's own observation, sent once you allowed it, else printed as a draft |
-| `ai-usage feedback agents [on\|off]` | show whether AI agents may send their own feedback, or change it; only you turn it on, at a terminal |
+| `ai-usage feedback agent on\|off\|status` | let AI agents send their own feedback, stop them, or show which it is; only you turn it on, at a terminal |
 | `ai-usage version` | print the version |
 | `ai-usage help` | print usage |
 
@@ -771,7 +771,7 @@ When the receiver refuses a message, the command says `feedback not sent` and wh
 
 When the person asks you to send feedback, send their words with `ai-usage feedback`. For your own observation, such as an option you could not find, help that misled you, or a workaround you used, use `--agent` and say what you tried and what happened, never how the person felt: `thanks` and `frustration` are theirs to send, and so is a contact. The help inviting feedback does not let you send it. Until the person allows it, `--agent` prints a draft and sends nothing; show it to them, and if they ask you to send it, run the same command without `--agent`.
 
-The person lets agents send their own feedback with `ai-usage feedback agents on`, at a terminal, where it asks them to type yes, and stops them with `ai-usage feedback agents off`. `ai-usage feedback agents` says which it is.
+The person lets agents send their own feedback with `ai-usage feedback agent on`, at a terminal, where it asks them to type yes, and stops them with `ai-usage feedback agent off`. `ai-usage feedback agent status` says which it is.
 
 ## Privacy
 

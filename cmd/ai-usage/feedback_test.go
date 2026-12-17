@@ -194,6 +194,7 @@ func TestFeedbackFailures(t *testing.T) {
 		{"feedback", "--agent", "--category", "frustration", "the person is annoyed"},
 		{"feedback", "--agent", "--contact", "ann@acme.dev", "no date filter"},
 		{"feedback", "--verbose", "hi"},
+		{"feedback", "agent"},
 	} {
 		if r := d.run("", args...); r.code != 2 {
 			t.Errorf("%q: exit %d\nstderr: %s", args, r.code, r.stderr)
@@ -216,21 +217,24 @@ func TestFeedbackAgents(t *testing.T) {
 	if !strings.HasPrefix(out, "Draft, not sent:") || !strings.Contains(out, "  friction: help lists no date filter") {
 		t.Errorf("draft %q", out)
 	}
-	if r := d.run("yes\n", "feedback", "agents", "on"); r.code != 1 || !strings.Contains(r.stderr, "only the person turns this on") {
-		t.Errorf("agents on without a terminal: exit %d, %s", r.code, r.stderr)
+	if out := d.ok("feedback", "agent", "status"); !strings.HasPrefix(out, "Agents only draft") {
+		t.Errorf("status before on: %q", out)
+	}
+	if r := d.run("yes\n", "feedback", "agent", "on"); r.code != 1 || !strings.Contains(r.stderr, "only the person turns this on") {
+		t.Errorf("agent on without a terminal: exit %d, %s", r.code, r.stderr)
 	}
 	stdinTerminal = func(io.Reader) bool { return true }
-	if r := d.run("no\n", "feedback", "agents", "on"); r.code != 0 || !strings.Contains(r.stdout, "Nothing changed.") {
+	if r := d.run("no\n", "feedback", "agent", "on"); r.code != 0 || !strings.Contains(r.stdout, "Nothing changed.") {
 		t.Errorf("declined: %+v", r)
 	}
 	if tries, _ := rcv.state(); len(tries) != 0 {
 		t.Fatalf("sent before it was allowed: %q", tries)
 	}
 
-	if r := d.run("yes\n", "feedback", "agents", "on"); r.code != 0 || !strings.Contains(r.stdout, "Agents may send") {
+	if r := d.run("yes\n", "feedback", "agent", "on"); r.code != 0 || !strings.Contains(r.stdout, "Agents may send") {
 		t.Fatalf("allowed: %+v", r)
 	}
-	if out := d.ok("feedback", "agents"); !strings.HasPrefix(out, "Agents may send") {
+	if out := d.ok("feedback", "agent", "status"); !strings.HasPrefix(out, "Agents may send") {
 		t.Errorf("status %q", out)
 	}
 	d.ok(msg...)
@@ -239,7 +243,7 @@ func TestFeedbackAgents(t *testing.T) {
 		t.Errorf("tries %q, kept %+v", tries, p)
 	}
 
-	d.ok("feedback", "agents", "off")
+	d.ok("feedback", "agent", "off")
 	if out := d.ok(msg...); !strings.HasPrefix(out, "Draft, not sent:") {
 		t.Errorf("after off: %q", out)
 	}

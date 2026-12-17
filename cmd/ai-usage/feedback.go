@@ -105,8 +105,13 @@ func cmdFeedback(ctx context.Context, args []string, stdin io.Reader, stdout, st
 	if err != nil {
 		return err
 	}
-	if len(args) > 0 && args[0] == "agents" && (len(args) == 1 || len(args) == 2 && slices.Contains([]string{"on", "off"}, args[1])) {
-		return feedbackAgents(d, args[1:], stdin, stdout)
+	if len(args) > 0 && args[0] == "agent" {
+		switch {
+		case len(args) == 2 && slices.Contains([]string{"on", "off", "status"}, args[1]):
+			return feedbackAgent(d, args[1], stdin, stdout)
+		case len(args) == 1:
+			return usageError("feedback agent takes on, off, or status")
+		}
 	}
 
 	p := feedbackPayload{Product: "ai-usage", Source: "human", Version: version}
@@ -169,7 +174,7 @@ func cmdFeedback(ctx context.Context, args []string, stdin io.Reader, stdout, st
 		return err
 	}
 	if p.Source == "agent" && !f.Agents {
-		fmt.Fprintln(stdout, "Draft, not sent: agents send their own feedback only once the person runs `ai-usage feedback agents on`.")
+		fmt.Fprintln(stdout, "Draft, not sent: agents send their own feedback only once the person runs `ai-usage feedback agent on`.")
 		fmt.Fprintln(stdout, "Show the person this draft. If they ask you to send it, run the same command without --agent.")
 		fmt.Fprintln(stdout)
 		if p.Category != "" {
@@ -274,22 +279,22 @@ func sendFeedback(ctx context.Context, body []byte, key string) (string, error) 
 	return "", last
 }
 
-// feedbackAgents shows, or lets the person change, whether agents may send
+// feedbackAgent shows, or lets the person change, whether agents may send
 // their own observations. Only a person at a terminal turns it on.
-func feedbackAgents(d state.Dir, args []string, stdin io.Reader, stdout io.Writer) error {
+func feedbackAgent(d state.Dir, sub string, stdin io.Reader, stdout io.Writer) error {
 	f, err := loadFeedback(d)
 	if err != nil {
 		return err
 	}
 	switch {
-	case len(args) == 0:
-	case args[0] == "off":
+	case sub == "status":
+	case sub == "off":
 		f.Agents = false
 		if err := saveFeedback(d, f); err != nil {
 			return err
 		}
 	case !stdinTerminal(stdin):
-		return errors.New("only the person turns this on: run `ai-usage feedback agents on` yourself, in a terminal")
+		return errors.New("only the person turns this on: run `ai-usage feedback agent on` yourself, in a terminal")
 	default:
 		fmt.Fprint(stdout, "Let AI agents send ai-usage's maintainer their own observations, such as a missing option or a workaround, without asking you each time? They never attach your files, logs, or contact. Type yes to allow: ")
 		line, err := bufio.NewReader(io.LimitReader(stdin, 64)).ReadString('\n')
@@ -306,9 +311,9 @@ func feedbackAgents(d state.Dir, args []string, stdin io.Reader, stdout io.Write
 		}
 	}
 	if f.Agents {
-		fmt.Fprintln(stdout, "Agents may send their own feedback about ai-usage. `ai-usage feedback agents off` stops them.")
+		fmt.Fprintln(stdout, "Agents may send their own feedback about ai-usage. `ai-usage feedback agent off` stops them.")
 	} else {
-		fmt.Fprintln(stdout, "Agents only draft feedback for you to send. `ai-usage feedback agents on` lets them send their own.")
+		fmt.Fprintln(stdout, "Agents only draft feedback for you to send. `ai-usage feedback agent on` lets them send their own.")
 	}
 	return nil
 }
