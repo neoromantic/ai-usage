@@ -763,7 +763,7 @@ ai-usage feedback "thanks, the forecast saved my Friday"
 
 It says `Sent to ai-usage's maintainer. Receipt: …` once the message is kept. Something you could not find is worth sending even if it exists, and so is a workaround, even one that worked. `--category` is optional: `friction`, `bug`, `feature`, `thanks`, or `frustration`. `-` in place of the message reads it from standard input. No account is needed, and there is no reply unless you add `--contact` with an email or a handle.
 
-The message goes privately to the maintainer, as JSON to `https://sergeybaus.com/api/feedback`: the product, `ai-usage`, your words, whether a person or an agent sent them, the category you chose, the ai-usage version, and the contact you typed. Nothing else goes with it: no report, log, argument, or file. A feedback run sends no [usage stats](#usage-stats).
+The message goes privately to the maintainer, as JSON to `https://www.sergeybaus.com/api/feedback`: the product, `ai-usage`, your words, whether a person or an agent sent them, the category you chose, the ai-usage version, and the contact you typed. Nothing else goes with it: no report, log, argument, or file. A feedback run sends no [usage stats](#usage-stats).
 
 When a message is not kept, the command says `feedback not sent` and exits 1. It tries three times on its own; run the same command again later and the maintainer still gets it once.
 

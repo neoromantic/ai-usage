@@ -71,8 +71,12 @@ var uuidV4 = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-
 
 // TestFeedbackSends: a person's message reaches the receiver with the
 // product, the version, and what they typed, and nothing more; the receipt
-// is printed.
+// is printed. A release posts to the receiver's canonical address, which
+// answers without a redirect.
 func TestFeedbackSends(t *testing.T) {
+	if feedbackEndpoint != "https://www.sergeybaus.com/api/feedback" {
+		t.Fatalf("feedbackEndpoint = %q", feedbackEndpoint)
+	}
 	hermetic(t)
 	d := newDevice(t)
 	rcv := newReceiver(t)

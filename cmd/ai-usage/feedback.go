@@ -30,7 +30,7 @@ import (
 // feedback run records none.
 
 // feedbackEndpoint receives feedback. Tests point it at a local server.
-var feedbackEndpoint = "https://sergeybaus.com/api/feedback"
+var feedbackEndpoint = "https://www.sergeybaus.com/api/feedback"
 
 // feedbackWait is the wait before the second try, doubled before each one
 // after. Tests make it 0.
