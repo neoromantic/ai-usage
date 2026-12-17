@@ -12,7 +12,8 @@ import (
 )
 
 const helpIntro = "`ai-usage` collects AI harness usage on this device and shares it with a team. " +
-	"It counts weighted tokens: every kind of token weighed by its API price, a proxy for quota."
+	"It counts weighted tokens: every kind of token weighed by its API price, a proxy for quota. " +
+	"Missed something, hit a bug, or found a workaround? Tell its maintainer with `ai-usage feedback`."
 
 type helpSection struct {
 	title string
@@ -78,6 +79,13 @@ var help = []helpSection{
 		{"ai-usage uninstall [--forget] [--purge]",
 			"remove the schedule, the menu bar app, and this binary, or say how where Homebrew installed it; `--forget` also drops this device from its team on the relay; `--purge` does that and removes the state folder, with the team key"},
 		{"ai-usage version", "print this binary's version"},
+	}},
+	{"FEEDBACK", []helpLine{
+		{"ai-usage feedback [--category KIND] [--contact HOW] MESSAGE|-",
+			"tell ai-usage's maintainer, in your words, what happened: an option you could not find, a bug, a workaround, even one that worked, or thanks; KIND is friction, bug, feature, thanks, or frustration; `-` reads the message from stdin; nothing else is attached, and no reply comes unless you give `--contact`"},
+		{"ai-usage feedback --agent [--category KIND] MESSAGE|-",
+			"an AI agent's own observation, in its words, never the person's feelings; sent once the person allowed it, else printed as a draft"},
+		{"ai-usage feedback agent on|off|status", "let AI agents send their own feedback, stop them, or show which it is; only you turn it on, at a terminal"},
 	}},
 	{"USAGE STATS", []helpLine{
 		{"ai-usage telemetry [status] [--json]", "whether usage stats go to ai-usage's author, why, the install id, and its file"},

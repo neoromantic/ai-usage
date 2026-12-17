@@ -16,4 +16,5 @@ field changes, change its file here in the same commit.
 | [Menu bar app](menubar.md) | the ring in the menu bar, the popover, Team window, Settings | `AIUsageChecks` | `app`, `pictures` |
 | [BB plugin](bb-plugin.md) | AI Usage in BB: its page, Settings, the sidebar footer | `bb/test/` | `plugin` |
 | [Usage stats](usage-stats.md) | the notice, `ai-usage telemetry`, the app's Share Usage Stats | `cmd/ai-usage/telemetry_test.go`, `AIUsageChecks`, `bb/test/host.test.ts` | `go`, `app` |
+| [Feedback](feedback.md) | `ai-usage feedback`, `feedback agent on\|off\|status` | `cmd/ai-usage/feedback_test.go` | none; Go tests only |
 | [Install, update, schedule](install.md) | `install.sh`, `install.ps1`, `ai-usage update`, `schedule` | `internal/selfupdate`, `internal/schedule`, `install-smoke.sh` | `install` (`--push`) |
