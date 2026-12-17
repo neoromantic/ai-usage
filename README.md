@@ -660,7 +660,7 @@ Or, from a clone with the Vercel CLI logged in, run `sh scripts/deploy-relay.sh`
 | `ai-usage telemetry notice` | print the usage stats notice, once, on a terminal or for an AI agent, as the installers do |
 | `ai-usage feedback [--category KIND] [--contact HOW] MESSAGE` | tell ai-usage's maintainer what happened, in your words; see [Feedback](#feedback) |
 | `ai-usage feedback --agent [--category KIND] MESSAGE` | an AI agent's own observation, sent once you allowed it, else printed as a draft |
-| `ai-usage feedback agents [on\|off]` | whether AI agents may send their own feedback; only you turn it on, at a terminal |
+| `ai-usage feedback agents [on\|off]` | show whether AI agents may send their own feedback, or change it; only you turn it on, at a terminal |
 | `ai-usage version` | print the version |
 | `ai-usage help` | print usage |
 
@@ -765,7 +765,7 @@ It says `Sent to ai-usage's maintainer. Receipt: …` once the message is kept. 
 
 The message goes privately to the maintainer, as JSON to `https://www.sergeybaus.com/api/feedback`: the product, `ai-usage`, your words, whether a person or an agent sent them, the category you chose, the ai-usage version, and the contact you typed. Nothing else goes with it: no report, log, argument, or file. A feedback run sends no [usage stats](#usage-stats).
 
-When a message is not kept, the command says `feedback not sent` and exits 1. It tries three times on its own; run the same command again later and the maintainer still gets it once.
+When the receiver refuses a message, the command says `feedback not sent` and why, and exits 1. When the network fails, the receiver does not answer in time, or it answers without a receipt, the command cannot tell whether the message was kept: it says `Delivery unconfirmed` and exits 1. It tries three times on its own. Run the same command again, with the same words: it goes with the same key, so the maintainer gets it at most once.
 
 ### For AI agents
 

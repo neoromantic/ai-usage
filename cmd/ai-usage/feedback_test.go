@@ -119,7 +119,7 @@ func TestFeedbackRetries(t *testing.T) {
 	msg := []string{"feedback", "--category", "bug", "status said the schedule was off after an update"}
 
 	r := d.run("", msg...)
-	if r.code != 1 || r.stdout != "" || !strings.Contains(r.stderr, "feedback not sent: the receiver answered 503; run the same command again") {
+	if r.code != 1 || r.stdout != "" || !strings.HasPrefix(r.stderr, "Delivery unconfirmed: the receiver answered 503.") || !strings.Contains(r.stderr, "Run the same command again") {
 		t.Fatalf("exit %d\nstdout: %s\nstderr: %s", r.code, r.stdout, r.stderr)
 	}
 	out := d.ok(msg...)
@@ -143,23 +143,48 @@ func TestFeedbackRetries(t *testing.T) {
 	}
 }
 
-// TestFeedbackFailures: an answer without a receipt and a refusal are
-// failures, never a receipt.
+// TestFeedbackFailures: a refusal says the message was not sent and forgets
+// its key. An answer without a receipt, or no answer, says delivery is
+// unconfirmed and keeps the key, which the same command sends again. Neither
+// prints a receipt.
 func TestFeedbackFailures(t *testing.T) {
 	hermetic(t)
 	d := newDevice(t)
-	newReceiver(t, 413)
+	rcv := newReceiver(t, 413)
 	r := d.run("", "feedback", "too long")
 	if r.code != 1 || r.stdout != "" || r.stderr != "ai-usage: feedback not sent: the receiver refused it (413): message is too long\n" {
 		t.Fatalf("exit %d\nstdout: %s\nstderr: %s", r.code, r.stdout, r.stderr)
 	}
+	d.ok("feedback", "too long")
+	if tries, _ := rcv.state(); len(tries) != 2 || tries[1] == tries[0] {
+		t.Errorf("a refused message kept its key: %q", tries)
+	}
 
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, `{}`) }))
-	defer srv.Close()
-	feedbackEndpoint = srv.URL
-	r = d.run("", "feedback", "hello")
-	if r.code != 1 || !strings.Contains(r.stderr, "the receiver answered 200 without a receipt") {
-		t.Fatalf("exit %d\nstdout: %s\nstderr: %s", r.code, r.stdout, r.stderr)
+	var keys []string
+	noID := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		keys = append(keys, req.Header.Get("Idempotency-Key"))
+		io.WriteString(w, `{}`)
+	}))
+	defer noID.Close()
+	down := httptest.NewServer(http.NotFoundHandler())
+	down.Close()
+	for _, c := range []struct{ url, why string }{
+		{noID.URL, "Delivery unconfirmed: the receiver answered 200 without a receipt."},
+		{down.URL, "Delivery unconfirmed: Post "},
+	} {
+		feedbackEndpoint = c.url
+		r = d.run("", "feedback", "hello")
+		if r.code != 1 || r.stdout != "" || !strings.HasPrefix(r.stderr, c.why) {
+			t.Fatalf("exit %d\nstdout: %s\nstderr: %s", r.code, r.stdout, r.stderr)
+		}
+	}
+	if len(keys) != 3 || keys[1] != keys[0] || keys[2] != keys[0] || !strings.Contains(r.stderr, "same key, "+keys[0]+",") {
+		t.Fatalf("keys %q, stderr %s", keys, r.stderr)
+	}
+	rcv = newReceiver(t)
+	d.ok("feedback", "hello")
+	if tries, kept := rcv.state(); kept[keys[0]].Message != "hello" {
+		t.Errorf("the retry went with another key: %q", tries)
 	}
 
 	for _, args := range [][]string{

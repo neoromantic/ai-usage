@@ -118,7 +118,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	case "telemetry":
 		err = cmdTelemetry(args, stdout)
 	case "feedback":
-		err = cmdFeedback(ctx, args, stdin, stdout)
+		err = cmdFeedback(ctx, args, stdin, stdout, stderr)
 	case "version", "-version", "--version":
 		fmt.Fprintln(stdout, version)
 	case "help", "-h", "-help", "--help":

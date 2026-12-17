@@ -100,7 +100,7 @@ func saveFeedback(d state.Dir, f feedbackFile) error {
 	return fsutil.WriteFile(feedbackPath(d), append(b, '\n'), 0o600)
 }
 
-func cmdFeedback(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
+func cmdFeedback(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	d, err := state.DefaultDir()
 	if err != nil {
 		return err
@@ -196,7 +196,11 @@ func cmdFeedback(ctx context.Context, args []string, stdin io.Reader, stdout io.
 	id, err := sendFeedback(ctx, body, f.Pending.Key)
 	var refused refusedError
 	if err != nil && !errors.As(err, &refused) {
-		return fmt.Errorf("feedback not sent: %w; run the same command again to retry, and it will not arrive twice", err)
+		// The receiver may have kept it: the key stays, so the same message
+		// sent again is the same submission.
+		fmt.Fprintf(stderr, "Delivery unconfirmed: %s. The maintainer may or may not have it.\n"+
+			"Run the same command again, with the same words: it goes with the same key, %s, so the maintainer gets it at most once.\n", err, f.Pending.Key)
+		return exitCode(1)
 	}
 	f.Pending = nil
 	if serr := saveFeedback(d, f); serr != nil {

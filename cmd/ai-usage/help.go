@@ -85,7 +85,7 @@ var help = []helpSection{
 			"tell ai-usage's maintainer, in your words, what happened: an option you could not find, a bug, a workaround, even one that worked, or thanks; KIND is friction, bug, feature, thanks, or frustration; `-` reads the message from stdin; nothing else is attached, and no reply comes unless you give `--contact`"},
 		{"ai-usage feedback --agent [--category KIND] MESSAGE|-",
 			"an AI agent's own observation, in its words, never the person's feelings; sent once the person allowed it, else printed as a draft"},
-		{"ai-usage feedback agents [on|off]", "whether agents may send their own feedback; only you turn it on, at a terminal"},
+		{"ai-usage feedback agents [on|off]", "show whether agents may send their own feedback, or change it; only you turn it on, at a terminal"},
 	}},
 	{"USAGE STATS", []helpLine{
 		{"ai-usage telemetry [status] [--json]", "whether usage stats go to ai-usage's author, why, the install id, and its file"},
