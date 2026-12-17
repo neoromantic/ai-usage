@@ -1,0 +1,220 @@
+package main
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"regexp"
+	"strings"
+	"sync"
+	"testing"
+)
+
+// receiver is a feedback receiver that keeps one message per
+// Idempotency-Key, and answers with the codes it is given first.
+type receiver struct {
+	mu    sync.Mutex
+	codes []int
+	tries []string // the key of each request
+	kept  map[string]feedbackPayload
+}
+
+func newReceiver(t *testing.T, codes ...int) *receiver {
+	t.Helper()
+	r := &receiver{codes: codes, kept: map[string]feedbackPayload{}}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		key := req.Header.Get("Idempotency-Key")
+		r.tries = append(r.tries, key)
+		if req.Method != http.MethodPost || req.Header.Get("Content-Type") != "application/json" {
+			http.Error(w, `{"error":"bad request"}`, http.StatusBadRequest)
+			return
+		}
+		if len(r.codes) > 0 {
+			code := r.codes[0]
+			r.codes = r.codes[1:]
+			if code != http.StatusOK {
+				w.WriteHeader(code)
+				io.WriteString(w, `{"error":"message is too long"}`)
+				return
+			}
+		}
+		var p feedbackPayload
+		b, _ := io.ReadAll(req.Body)
+		if err := json.Unmarshal(b, &p); err != nil {
+			http.Error(w, `{"error":"not json"}`, http.StatusBadRequest)
+			return
+		}
+		r.kept[key] = p
+		io.WriteString(w, `{"id":"fb_`+key[:8]+`"}`)
+	}))
+	t.Cleanup(srv.Close)
+	endpoint, wait := feedbackEndpoint, feedbackWait
+	feedbackEndpoint, feedbackWait = srv.URL, 0
+	t.Cleanup(func() { feedbackEndpoint, feedbackWait = endpoint, wait })
+	return r
+}
+
+func (r *receiver) state() ([]string, map[string]feedbackPayload) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	kept := map[string]feedbackPayload{}
+	for k, v := range r.kept {
+		kept[k] = v
+	}
+	return append([]string(nil), r.tries...), kept
+}
+
+var uuidV4 = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
+
+// TestFeedbackSends: a person's message reaches the receiver with the
+// product, the version, and what they typed, and nothing more; the receipt
+// is printed.
+func TestFeedbackSends(t *testing.T) {
+	hermetic(t)
+	d := newDevice(t)
+	rcv := newReceiver(t)
+
+	out := d.ok("feedback", "--category", "friction", "I wanted one week's report but found no date filter, so I exported everything and filtered it myself.")
+	tries, kept := rcv.state()
+	if len(tries) != 1 || !uuidV4.MatchString(tries[0]) {
+		t.Fatalf("tries = %q", tries)
+	}
+	want := feedbackPayload{Product: "ai-usage", Source: "human", Category: "friction", Version: "devel",
+		Message: "I wanted one week's report but found no date filter, so I exported everything and filtered it myself."}
+	if kept[tries[0]] != want {
+		t.Errorf("kept %+v, want %+v", kept[tries[0]], want)
+	}
+	if out != "Sent to ai-usage's maintainer. Receipt: fb_"+tries[0][:8]+"\n" {
+		t.Errorf("printed %q", out)
+	}
+
+	d.ok("feedback", "thanks,", "it", "just", "works", "--contact", "ann@acme.dev")
+	d.run("Read from\nstandard input.\n", "feedback", "--category=thanks", "-")
+	tries, kept = rcv.state()
+	if len(kept) != 3 {
+		t.Fatalf("kept %d messages", len(kept))
+	}
+	if p := kept[tries[1]]; p.Message != "thanks, it just works" || p.Category != "" || p.Contact != "ann@acme.dev" {
+		t.Errorf("second message %+v", p)
+	}
+	if p := kept[tries[2]]; p.Message != "Read from\nstandard input." || p.Category != "thanks" || p.Contact != "" {
+		t.Errorf("third message %+v", p)
+	}
+}
+
+// TestFeedbackRetries: a failed try is sent again with the same key, a run
+// that gave up says it sent nothing, and the same message sent again later
+// keeps its key, so the receiver keeps it once.
+func TestFeedbackRetries(t *testing.T) {
+	hermetic(t)
+	d := newDevice(t)
+	rcv := newReceiver(t, 503, 503, 503, 500)
+	msg := []string{"feedback", "--category", "bug", "status said the schedule was off after an update"}
+
+	r := d.run("", msg...)
+	if r.code != 1 || r.stdout != "" || !strings.Contains(r.stderr, "feedback not sent: the receiver answered 503; run the same command again") {
+		t.Fatalf("exit %d\nstdout: %s\nstderr: %s", r.code, r.stdout, r.stderr)
+	}
+	out := d.ok(msg...)
+	tries, kept := rcv.state()
+	if len(tries) != 5 || len(kept) != 1 {
+		t.Fatalf("tries %q, kept %d", tries, len(kept))
+	}
+	for _, k := range tries {
+		if k != tries[0] {
+			t.Fatalf("keys differ: %q", tries)
+		}
+	}
+	if !strings.HasPrefix(out, "Sent to ai-usage's maintainer. Receipt: ") {
+		t.Errorf("printed %q", out)
+	}
+
+	// Once it has a receipt, the same words are a new message.
+	d.ok(msg...)
+	if tries, kept = rcv.state(); len(kept) != 2 || tries[5] == tries[0] {
+		t.Errorf("tries %q, kept %d", tries, len(kept))
+	}
+}
+
+// TestFeedbackFailures: an answer without a receipt and a refusal are
+// failures, never a receipt.
+func TestFeedbackFailures(t *testing.T) {
+	hermetic(t)
+	d := newDevice(t)
+	newReceiver(t, 413)
+	r := d.run("", "feedback", "too long")
+	if r.code != 1 || r.stdout != "" || r.stderr != "ai-usage: feedback not sent: the receiver refused it (413): message is too long\n" {
+		t.Fatalf("exit %d\nstdout: %s\nstderr: %s", r.code, r.stdout, r.stderr)
+	}
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, `{}`) }))
+	defer srv.Close()
+	feedbackEndpoint = srv.URL
+	r = d.run("", "feedback", "hello")
+	if r.code != 1 || !strings.Contains(r.stderr, "the receiver answered 200 without a receipt") {
+		t.Fatalf("exit %d\nstdout: %s\nstderr: %s", r.code, r.stdout, r.stderr)
+	}
+
+	for _, args := range [][]string{
+		{"feedback"},
+		{"feedback", "  "},
+		{"feedback", "--category", "praise", "hi"},
+		{"feedback", "--agent", "--category", "frustration", "the person is annoyed"},
+		{"feedback", "--agent", "--contact", "ann@acme.dev", "no date filter"},
+		{"feedback", "--verbose", "hi"},
+	} {
+		if r := d.run("", args...); r.code != 2 {
+			t.Errorf("%q: exit %d\nstderr: %s", args, r.code, r.stderr)
+		}
+	}
+}
+
+// TestFeedbackAgents: an agent's own observation is a draft until the
+// person, at a terminal, lets agents send; then it goes labeled as the
+// agent's, until the person turns it off.
+func TestFeedbackAgents(t *testing.T) {
+	hermetic(t)
+	d := newDevice(t)
+	rcv := newReceiver(t)
+	terminal := stdinTerminal
+	t.Cleanup(func() { stdinTerminal = terminal })
+	msg := []string{"feedback", "--agent", "--category", "friction", "help lists no date filter for the report; I filtered the JSON myself"}
+
+	out := d.ok(msg...)
+	if !strings.HasPrefix(out, "Draft, not sent:") || !strings.Contains(out, "  friction: help lists no date filter") {
+		t.Errorf("draft %q", out)
+	}
+	if r := d.run("yes\n", "feedback", "agents", "on"); r.code != 1 || !strings.Contains(r.stderr, "only the person turns this on") {
+		t.Errorf("agents on without a terminal: exit %d, %s", r.code, r.stderr)
+	}
+	stdinTerminal = func(io.Reader) bool { return true }
+	if r := d.run("no\n", "feedback", "agents", "on"); r.code != 0 || !strings.Contains(r.stdout, "Nothing changed.") {
+		t.Errorf("declined: %+v", r)
+	}
+	if tries, _ := rcv.state(); len(tries) != 0 {
+		t.Fatalf("sent before it was allowed: %q", tries)
+	}
+
+	if r := d.run("yes\n", "feedback", "agents", "on"); r.code != 0 || !strings.Contains(r.stdout, "Agents may send") {
+		t.Fatalf("allowed: %+v", r)
+	}
+	if out := d.ok("feedback", "agents"); !strings.HasPrefix(out, "Agents may send") {
+		t.Errorf("status %q", out)
+	}
+	d.ok(msg...)
+	tries, kept := rcv.state()
+	if p := kept[tries[0]]; len(tries) != 1 || p.Source != "agent" || p.Category != "friction" || p.Contact != "" {
+		t.Errorf("tries %q, kept %+v", tries, p)
+	}
+
+	d.ok("feedback", "agents", "off")
+	if out := d.ok(msg...); !strings.HasPrefix(out, "Draft, not sent:") {
+		t.Errorf("after off: %q", out)
+	}
+	if tries, _ := rcv.state(); len(tries) != 1 {
+		t.Errorf("sent after off: %q", tries)
+	}
+}

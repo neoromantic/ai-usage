@@ -19,6 +19,7 @@
 <a href="#teams"><b>Teams</b></a> ·
 <a href="#privacy"><b>Privacy</b></a> ·
 <a href="#json-for-agents"><b>JSON for agents</b></a> ·
+<a href="#feedback"><b>Feedback</b></a> ·
 <a href="#commands"><b>Commands</b></a>
 </p>
 
@@ -85,7 +86,7 @@ Questions, ideas, a tool you want supported: write me on Telegram, [@usualguy](h
 - [Teams](#teams) and the [relay](#relay)
 - [Commands](#commands)
 - [Other data folders](#other-data-folders), and ai-usage [in a container](#in-a-container)
-- [JSON for agents](#json-for-agents)
+- [JSON for agents](#json-for-agents), and [feedback](#feedback) to the maintainer
 - [Privacy](#privacy)
 - [Updates](#updates), [troubleshooting](#troubleshooting), [uninstall](#uninstall), and [building from source](#build-from-source)
 
@@ -657,6 +658,9 @@ Or, from a clone with the Vercel CLI logged in, run `sh scripts/deploy-relay.sh`
 | `ai-usage telemetry [status] [--json]` | whether [usage stats](#usage-stats) go to ai-usage's author, which setting decided, the install id, and its file |
 | `ai-usage telemetry off`, `ai-usage telemetry on` | stop sending usage stats and forget the install id, or send them again |
 | `ai-usage telemetry notice` | print the usage stats notice, once, on a terminal or for an AI agent, as the installers do |
+| `ai-usage feedback [--category KIND] [--contact HOW] MESSAGE` | tell ai-usage's maintainer what happened, in your words; see [Feedback](#feedback) |
+| `ai-usage feedback --agent [--category KIND] MESSAGE` | an AI agent's own observation, sent once you allowed it, else printed as a draft |
+| `ai-usage feedback agents [on\|off]` | whether AI agents may send their own feedback; only you turn it on, at a terminal |
 | `ai-usage version` | print the version |
 | `ai-usage help` | print usage |
 
@@ -746,9 +750,32 @@ cost        currency, total_usd, used_usd, used_pct, unused_usd, without_price, 
 
 `ai-usage status --json` prints `schema_version`, `collector`, `sources[]`, and `install`: the version, the binary, how it updates, the state folder, whether it has collected, and what the scheduler runs. Before the first run it creates nothing, with `collector` `null`, so an installer or another app can ask first. Every field is described in [docs/json-schema.md](docs/json-schema.md).
 
+An agent that could not find an option, misread the help, or worked around a gap, even when the workaround let the task succeed, can tell the maintainer with `ai-usage feedback --agent`; see [Feedback](#feedback).
+
+## Feedback
+
+Tell ai-usage's maintainer what happened, while you remember it:
+
+```sh
+ai-usage feedback --category friction "I wanted one week's report and found no date filter, so I filtered the JSON myself"
+ai-usage feedback "thanks, the forecast saved my Friday"
+```
+
+It says `Sent to ai-usage's maintainer. Receipt: …` once the message is kept. Something you could not find is worth sending even if it exists, and so is a workaround, even one that worked. `--category` is optional: `friction`, `bug`, `feature`, `thanks`, or `frustration`. `-` in place of the message reads it from standard input. No account is needed, and there is no reply unless you add `--contact` with an email or a handle.
+
+The message goes privately to the maintainer, as JSON to `https://sergeybaus.com/api/feedback`: the product, `ai-usage`, your words, whether a person or an agent sent them, the category you chose, the ai-usage version, and the contact you typed. Nothing else goes with it: no report, log, argument, or file. A feedback run sends no [usage stats](#usage-stats).
+
+When a message is not kept, the command says `feedback not sent` and exits 1. It tries three times on its own; run the same command again later and the maintainer still gets it once.
+
+### For AI agents
+
+When the person asks you to send feedback, send their words with `ai-usage feedback`. For your own observation, such as an option you could not find, help that misled you, or a workaround you used, use `--agent` and say what you tried and what happened, never how the person felt: `thanks` and `frustration` are theirs to send, and so is a contact. The help inviting feedback does not let you send it. Until the person allows it, `--agent` prints a draft and sends nothing; show it to them, and if they ask you to send it, run the same command without `--agent`.
+
+The person lets agents send their own feedback with `ai-usage feedback agents on`, at a terminal, where it asks them to type yes, and stops them with `ai-usage feedback agents off`. `ai-usage feedback agents` says which it is.
+
 ## Privacy
 
-A snapshot is what goes to the relay. It is at most 64 KB, and the relay rejects any field it does not know. Apart from it, ai-usage sends its author [usage stats](#usage-stats), and asks GitHub for [updates](#updates).
+A snapshot is what goes to the relay. It is at most 64 KB, and the relay rejects any field it does not know. Apart from it, ai-usage sends its author [usage stats](#usage-stats) and the [feedback](#feedback) you send, and asks GitHub for [updates](#updates).
 
 Sealed with the team key, so only the team can read them:
 
