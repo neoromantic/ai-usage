@@ -15,8 +15,10 @@ import (
 	"net/http"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
+	"unicode/utf16"
 
 	"golang.org/x/term"
 
@@ -38,6 +40,12 @@ var feedbackWait = time.Second
 
 // feedbackTries is how many times a message is sent before giving up.
 const feedbackTries = 3
+
+// The longest message and contact the receiver takes, in UTF-16 code units.
+const (
+	feedbackMaxMessage = 4000
+	feedbackMaxContact = 200
+)
 
 // feedbackCategories are the kinds a message may say it is.
 var feedbackCategories = []string{"friction", "bug", "feature", "thanks", "frustration"}
@@ -155,8 +163,13 @@ func cmdFeedback(ctx context.Context, args []string, stdin io.Reader, stdout, st
 		words = []string{string(b)}
 	}
 	p.Message = strings.TrimSpace(strings.Join(words, " "))
-	if p.Message == "" {
+	switch {
+	case p.Message == "":
 		return usageError("feedback needs a message: ai-usage feedback \"what happened\"")
+	case len(utf16.Encode([]rune(p.Message))) > feedbackMaxMessage:
+		return usageError(fmt.Sprintf("the message is longer than the receiver takes, %d characters", feedbackMaxMessage))
+	case len(utf16.Encode([]rune(p.Contact))) > feedbackMaxContact:
+		return usageError(fmt.Sprintf("--contact is longer than the receiver takes, %d characters", feedbackMaxContact))
 	}
 	kinds := feedbackCategories
 	if p.Source == "agent" {
@@ -199,7 +212,15 @@ func cmdFeedback(ctx context.Context, args []string, stdin io.Reader, stdout, st
 		}
 	}
 	id, err := sendFeedback(ctx, body, f.Pending.Key)
-	var refused refusedError
+	var (
+		refused refusedError
+		busy    busyError
+	)
+	if errors.As(err, &busy) {
+		// The receiver kept nothing; the key stays, as it would for a retry.
+		fmt.Fprintf(stderr, "Not sent yet: the receiver is busy. Run the same command again, with the same words, %s: it goes with the same key, %s.\n", busy, f.Pending.Key)
+		return exitCode(1)
+	}
 	if err != nil && !errors.As(err, &refused) {
 		// The receiver may have kept it: the key stays, so the same message
 		// sent again is the same submission.
@@ -223,6 +244,24 @@ func cmdFeedback(ctx context.Context, args []string, stdin io.Reader, stdout, st
 type refusedError string
 
 func (e refusedError) Error() string { return string(e) }
+
+// busyError is the receiver's answer that it takes no more messages from
+// here for a while, as when to try again.
+type busyError string
+
+func (e busyError) Error() string { return string(e) }
+
+// retryAfter words a Retry-After of seconds as when to try again.
+func retryAfter(h string) busyError {
+	n, err := strconv.Atoi(strings.TrimSpace(h))
+	switch {
+	case err != nil || n <= 0:
+		return "later"
+	case n <= 90:
+		return busyError(fmt.Sprintf("in %d seconds", n))
+	}
+	return busyError(fmt.Sprintf("in %d minutes", (n+59)/60))
+}
 
 // sendFeedback posts body with key, trying again with the same key after a
 // network error or an answer that says to, and returns the receipt id.
@@ -257,8 +296,9 @@ func sendFeedback(ctx context.Context, body []byte, key string) (string, error) 
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 		resp.Body.Close()
 		var answer struct {
-			ID    string `json:"id"`
-			Error string `json:"error"`
+			ID      string `json:"id"`
+			Error   string `json:"error"`
+			Message string `json:"message"`
 		}
 		_ = json.Unmarshal(b, &answer)
 		switch code := resp.StatusCode; {
@@ -266,12 +306,22 @@ func sendFeedback(ctx context.Context, body []byte, key string) (string, error) 
 			return answer.ID, nil
 		case code >= 200 && code < 300:
 			last = fmt.Errorf("the receiver answered %d without a receipt", code)
-		case code == http.StatusRequestTimeout || code == http.StatusTooManyRequests || code >= 500:
+		case code == http.StatusTooManyRequests:
+			// Trying again before Retry-After only extends the wait.
+			return "", retryAfter(resp.Header.Get("Retry-After"))
+		case code == http.StatusRequestTimeout || code >= 500:
 			last = fmt.Errorf("the receiver answered %d", code)
 		default:
 			why := fmt.Sprintf("the receiver refused it (%d)", code)
-			if answer.Error != "" {
-				why += ": " + answer.Error
+			for _, s := range []string{answer.Error, answer.Message} {
+				if s != "" {
+					why += ": " + s
+				}
+			}
+			if code == http.StatusConflict {
+				// The key went with another message: the same command
+				// sends this one with a new key.
+				why += "; run the same command again to send it with a new key"
 			}
 			return "", refusedError(why)
 		}

@@ -36,6 +36,9 @@ func newReceiver(t *testing.T, codes ...int) *receiver {
 			code := r.codes[0]
 			r.codes = r.codes[1:]
 			if code != http.StatusOK {
+				if code == http.StatusTooManyRequests {
+					w.Header().Set("Retry-After", "600")
+				}
 				w.WriteHeader(code)
 				io.WriteString(w, `{"error":"message is too long"}`)
 				return
@@ -187,7 +190,20 @@ func TestFeedbackFailures(t *testing.T) {
 		t.Errorf("the retry went with another key: %q", tries)
 	}
 
+	// Busy: one try, nothing kept, and the same key once it may be sent.
+	rcv = newReceiver(t, 429)
+	r = d.run("", "feedback", "busy now")
+	if r.code != 1 || r.stdout != "" || !strings.HasPrefix(r.stderr, "Not sent yet: the receiver is busy. Run the same command again, with the same words, in 10 minutes") {
+		t.Fatalf("exit %d\nstdout: %s\nstderr: %s", r.code, r.stdout, r.stderr)
+	}
+	d.ok("feedback", "busy now")
+	if tries, kept := rcv.state(); len(tries) != 2 || tries[1] != tries[0] || len(kept) != 1 {
+		t.Errorf("busy: tries %q, kept %d", tries, len(kept))
+	}
+
 	for _, args := range [][]string{
+		{"feedback", strings.Repeat("🙂", 2001)},
+		{"feedback", "--contact", strings.Repeat("a", 201), "hi"},
 		{"feedback"},
 		{"feedback", "  "},
 		{"feedback", "--category", "praise", "hi"},

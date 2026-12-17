@@ -761,11 +761,11 @@ ai-usage feedback --category friction "I wanted one week's report and found no d
 ai-usage feedback "thanks, the forecast saved my Friday"
 ```
 
-It says `Sent to ai-usage's maintainer. Receipt: …` once the message is kept. Something you could not find is worth sending even if it exists, and so is a workaround, even one that worked. `--category` is optional: `friction`, `bug`, `feature`, `thanks`, or `frustration`. `-` in place of the message reads it from standard input. No account is needed, and there is no reply unless you add `--contact` with an email or a handle.
+It says `Sent to ai-usage's maintainer. Receipt: …` once the message is kept. Something you could not find is worth sending even if it exists, and so is a workaround, even one that worked. `--category` is optional: `friction`, `bug`, `feature`, `thanks`, or `frustration`. `-` in place of the message reads it from standard input. A message is at most 4000 characters. No account is needed, and there is no reply unless you add `--contact` with an email or a handle, of at most 200 characters.
 
 The message goes privately to the maintainer, as JSON to `https://www.sergeybaus.com/api/feedback`: the product, `ai-usage`, your words, whether a person or an agent sent them, the category you chose, the ai-usage version, and the contact you typed. Nothing else goes with it: no report, log, argument, or file. A feedback run sends no [usage stats](#usage-stats).
 
-When the receiver refuses a message, the command says `feedback not sent` and why, and exits 1. When the network fails, the receiver does not answer in time, or it answers without a receipt, the command cannot tell whether the message was kept: it says `Delivery unconfirmed` and exits 1. It tries three times on its own. Run the same command again, with the same words: it goes with the same key, so the maintainer gets it at most once.
+When the receiver refuses a message, the command says `feedback not sent` and why, and exits 1. When the network fails, the receiver does not answer in time, or it answers without a receipt, the command cannot tell whether the message was kept: it says `Delivery unconfirmed` and exits 1. It tries three times on its own. Run the same command again, with the same words: it goes with the same key, so the maintainer gets it at most once. When the receiver has taken too many messages from your address, it says `Not sent yet` and when to run it again.
 
 ### For AI agents
 
