@@ -1,14 +1,19 @@
 import { describe, expect, test } from "bun:test";
+import type { BbPluginApi, ExperimentalPluginRpcHandlersWithContext } from "@get-bb/plugin-sdk";
 import { experimental_sanitizeInheritedChildProcessEnv as sanitize } from "@get-bb/plugin-sdk/host";
+import plugin from "../server";
 import { allowed } from "../src/args";
 import { candidates, cleanEnv, standardDirs } from "../src/env";
+import { left, limitingWindows } from "../src/format";
 import { inviteMessage } from "../src/invite";
 import { BusyError, Jobs } from "../src/jobs";
 import { errorMessage, redact } from "../src/message";
 import { autoInstallable, installRefusal, phaseOf, type HostFacts } from "../src/phase";
 import { NoTeamError, teamSource, type SourceMachine } from "../src/team-source";
-import type { Probe } from "../src/contract";
-import { atLeast } from "../src/version";
+import type { Probe, RunInput } from "../src/contract";
+import { readReport } from "../src/report";
+import type { rpcContract } from "../src/rpc";
+import { atLeast, SCHEMA_VERSION } from "../src/version";
 
 describe("cleanEnv", () => {
   const env = {
@@ -273,6 +278,88 @@ describe("jobs", () => {
     expect(jobs.get(b.id)?.message).toBe("no network");
     expect(events).toContain("collect:running");
   });
+});
+
+test("a late report cannot undo a quota reset on the machine that collected", async () => {
+  const reading = (at: string, reset: string, percent: number, generated = at) => {
+    const windows = [{ name: "7d", main: true, limits: true, resets_at: reset, percent }];
+    const accounts = [
+      { label: "ann@acme.dev", subscription: true, quota: { observed_at: at, windows } },
+    ];
+    const json = {
+      schema_version: SCHEMA_VERSION,
+      generated_at: generated,
+      collector: { last_run_at: at },
+      team: { providers: [{ provider: "codex", accounts }] },
+    };
+    return { code: 0, timedOut: false, stdout: "", message: "", json };
+  };
+  const nextReset = "2026-09-08T12:00:00Z";
+  const run = "2026-09-01T12:00:03Z";
+  const collected = reading(run, nextReset, 2, "2026-09-01T12:00:18Z");
+  const old = reading("2026-09-01T11:59:58Z", "2026-09-01T12:00:00Z", 100);
+  const polls = new Map([
+    ["old", old],
+    ["new", reading("2026-09-01T12:00:15Z", nextReset, 100)],
+    ["same", reading(run, nextReset, 2)],
+    ["other", old],
+  ]);
+  const release = Promise.withResolvers<void>();
+  const host = {
+    experimental_onSignal() {},
+    async call(method: string, input: RunInput, { hostId }: { hostId: string }) {
+      if (method === "probe") return probe();
+      if (input.args[0] === "report") {
+        await release.promise;
+        return polls.get(hostId);
+      }
+      if (input.args[0] === "collect") return collected;
+      throw new Error("unexpected command");
+    },
+  };
+  type Handlers = ExperimentalPluginRpcHandlersWithContext<typeof rpcContract>;
+  let rpc!: Handlers;
+  const machines = [...polls.keys()].map((id) => ({
+    id,
+    name: id,
+    status: "connected",
+    type: "persistent",
+  }));
+  await plugin({
+    sdk: {
+      system: { config: async () => ({ primaryHostId: "old" }) },
+      hosts: { list: async () => machines },
+    },
+    hosts: { experimental_client: () => host },
+    rpc: {
+      register: (_: unknown, handlers: Handlers) => {
+        rpc = handlers;
+      },
+    },
+    background: { service() {} },
+    storage: { kv: { get: async () => undefined } },
+    realtime: { publish() {} },
+    onDispose() {},
+  } as unknown as BbPluginApi);
+  const caller = { experimental_caller: { kind: "client" } } as const;
+  const state = (hostId: string, hash: string | null = null) => rpc.state({ hostId, hash }, caller);
+  const quota = (r: unknown) =>
+    left(limitingWindows(readReport(r).team.providers[0]!.accounts[0]!)[0]);
+  const flush = () => new Promise<void>((done) => setImmediate(done));
+
+  for (const { id } of machines) expect((await state(id)).refreshing).toBe(true);
+  for (const hostId of ["old", "new", "same"]) await rpc.collect({ hostId }, caller);
+  await flush();
+  const fresh = await state("old");
+  expect(quota(fresh.report)).toBe("98%");
+  expect(quota((await state("new")).report)).toBe("98%");
+  release.resolve();
+  await flush();
+  expect(quota((await state("old")).report)).toBe("98%");
+  expect((await state("old", fresh.hash)).report).toBeNull();
+  expect((await state("same")).hash).toBe(fresh.hash);
+  expect(quota((await state("new")).report)).toBe("0%");
+  expect(quota((await state("other")).report)).toBe("0%");
 });
 
 describe("installing", () => {

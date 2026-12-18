@@ -156,6 +156,65 @@ func TestReload(t *testing.T) {
 	}
 }
 
+func TestLatePollAfterQuotaReset(t *testing.T) {
+	reset := time.Date(2026, 9, 1, 12, 0, 0, 0, time.UTC)
+	now := reset.Add(-time.Minute)
+	reading := func(at, end time.Time, used float64) view.Report {
+		w := view.Window{Name: "7d", Main: true, Limits: true, ObservedAt: at, ResetsAt: &end, Percent: used}
+		a := view.TeamAccount{
+			Label: "ann@acme.dev", Subscription: true,
+			Quota: &view.Quota{ObservedAt: at, Windows: []view.Window{w}},
+		}
+		r := report("leebook")
+		r.GeneratedAt, r.Collector.LastRunAt = at, &at
+		r.Team.Providers = []view.TeamProvider{{Provider: "codex", Accounts: []view.TeamAccount{a}}}
+		return r
+	}
+	saved := reading(now, reset, 100)
+	m := model(t, 120, 30, Config{
+		Report: saved, Render: view.Render, Options: view.Options{Loc: time.UTC},
+		Now: func() time.Time { return now }, Refresh: refresher(),
+		Load: func(at time.Time) (view.Report, error) {
+			r := saved
+			r.GeneratedAt = at
+			return r, nil
+		},
+	})
+	step := func(msg tea.Msg) tea.Msg {
+		t.Helper()
+		next, cmd := m.Update(msg)
+		m = next.(Model)
+		msgs := immediate(cmd)
+		if len(msgs) != 1 {
+			t.Fatalf("%T returned %d messages", msg, len(msgs))
+		}
+		return msgs[0]
+	}
+	check := func(want string) {
+		t.Helper()
+		if page := strings.Join(screen(m), "\n"); !strings.Contains(page, " "+want+" ") || !m.report.GeneratedAt.Equal(now) {
+			t.Errorf("want %s left at %s, got report from %s:\n%s", want, now, m.report.GeneratedAt, page)
+		}
+	}
+
+	now = reset.Add(-2 * time.Second)
+	late := step(pollMsg(now))
+	now = reset.Add(3 * time.Second)
+	nextReset := reset.Add(7 * 24 * time.Hour)
+	saved = reading(now, nextReset, 2)
+	reloaded := step(step(press(t, "r")))
+	m = update(t, m, reloaded)
+	check("98%")
+	m = update(t, m, late)
+	check("98%")
+
+	now = now.Add(time.Minute)
+	saved = reading(now, nextReset, 100)
+	reloaded = step(pollMsg(now))
+	m = update(t, m, reloaded)
+	check("0%")
+}
+
 func TestJobs(t *testing.T) {
 	if (&jobs{ctx: context.Background()}).stop() {
 		t.Fatal("stop found a job where none started")
