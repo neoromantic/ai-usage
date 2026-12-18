@@ -179,12 +179,24 @@ export default async function plugin(bb: BbPluginApi) {
     );
   }
 
-  function take(hostId: string, out: RunOutput) {
+  async function runReport(hostId: string, probe: Probe, command: "report" | "collect") {
     const c = cache(hostId);
-    c.reportCheckedAt = Date.now();
+    const atStart = c.report;
+    const out = await run(hostId, probe, [command, "--json"], TIMEOUT[command], { json: true });
+    if (command === "collect" && out.code !== 0) throw new Error(out.message || "the run failed");
+    const current = c.report;
     if (out.code === 0 && out.json !== null) {
       try {
         const report = readReport(out.json);
+        if (current !== atStart && current !== null) {
+          const incoming = report.collector.last_run_at;
+          const last = current.collector.last_run_at;
+          const older =
+            incoming !== null && last !== null && incoming !== last
+              ? Date.parse(incoming) < Date.parse(last)
+              : Date.parse(report.generated_at) < Date.parse(current.generated_at);
+          if (older) return;
+        }
         const hash = createHash("sha256").update(JSON.stringify(report)).digest("hex").slice(0, 32);
         c.reportState = { ok: true, schemaMismatch: false, nothingCollected: false, error: null };
         if (hash !== c.hash) {
@@ -208,6 +220,7 @@ export default async function plugin(bb: BbPluginApi) {
         error: out.message || "ai-usage printed no report",
       };
     }
+    c.reportCheckedAt = Date.now();
     bb.realtime.publish("changed", { hostId });
   }
 
@@ -217,7 +230,7 @@ export default async function plugin(bb: BbPluginApi) {
     c.refreshing = (async () => {
       const probe = await probeHost(hostId);
       if (probe === null || probe.bin === null) return;
-      take(hostId, await run(hostId, probe, ["report", "--json"], TIMEOUT.report, { json: true }));
+      await runReport(hostId, probe, "report");
     })()
       .catch((error: unknown) => {
         c.reportCheckedAt = Date.now();
@@ -313,9 +326,7 @@ export default async function plugin(bb: BbPluginApi) {
     log(
       "collecting: reading the tools' logs, asking each tool for its quota, and reading the team",
     );
-    const out = await run(hostId, probe, ["collect", "--json"], TIMEOUT.collect, { json: true });
-    if (out.code !== 0) throw new Error(out.message || "the run failed");
-    take(hostId, out);
+    await runReport(hostId, probe, "collect");
     await probeHost(hostId, true);
     return "collected";
   }
@@ -541,8 +552,7 @@ export default async function plugin(bb: BbPluginApi) {
           log("ai-usage update");
           const said = check(await run(t.id, t.probe, ["update"], TIMEOUT.update));
           const p = await probeHost(t.id, true);
-          if (p !== null)
-            take(t.id, await run(t.id, p, ["report", "--json"], TIMEOUT.report, { json: true }));
+          if (p !== null) await runReport(t.id, p, "report");
           return said.split("\n").at(-1) ?? "updated";
         }),
       };

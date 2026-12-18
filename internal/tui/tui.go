@@ -78,6 +78,7 @@ type (
 	// loadedMsg is a report Load built, from the watched files as they
 	// were when it started.
 	loadedMsg struct {
+		gen    int
 		report view.Report
 		err    error
 		sig    string
@@ -143,6 +144,7 @@ type Model struct {
 	gen, frame int
 
 	loading  bool
+	loadGen  int
 	loadedAt time.Time
 	// sig is the watched files as the page last loaded them.
 	sig string
@@ -219,6 +221,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, tea.Batch(cmds...)
 	case loadedMsg:
+		if msg.gen != m.loadGen {
+			break
+		}
 		m.loading, m.sig = false, msg.sig
 		if msg.err != nil {
 			m.loadErr = "reload failed: " + firstLine(msg.err)
@@ -242,7 +247,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.note, m.refreshErr = "", firstLine(msg.err)
 		}
 		m.draw()
-		return m, m.load()
+		cmd := m.load()
+		return m, cmd
 	case refreshedMsg:
 		m.busy = false
 		if msg.err != nil {
@@ -659,11 +665,13 @@ func (m *Model) load() tea.Cmd {
 		return nil
 	}
 	m.loading = true
+	m.loadGen++
 	m.loadedAt = m.cfg.Now()
+	gen := m.loadGen
 	load, now, sig := m.cfg.Load, m.loadedAt, signature(m.cfg.Watch)
 	return func() tea.Msg {
 		r, err := load(now)
-		return loadedMsg{report: r, err: err, sig: sig}
+		return loadedMsg{gen: gen, report: r, err: err, sig: sig}
 	}
 }
 
