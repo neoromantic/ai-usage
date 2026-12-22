@@ -6,6 +6,18 @@ title = "devkit"
 [extend]
 useDefault = true
 
+[[rules]]
+id = "creem-api-key"
+description = "Creem API key"
+regex = '''\bcreem_(?:test_)?[A-Za-z0-9]{16,}\b'''
+keywords = ["creem_"]
+
+[[rules]]
+id = "creem-claim-token"
+description = "Creem sandbox claim token"
+regex = '''\bcreem_claim_[A-Za-z0-9_-]{16,}\b'''
+keywords = ["creem_claim_"]
+
 [[allowlists]]
 description = "Lockfiles hold hashes, not secrets"
 paths = ['''(^|/)(bun\.lock|uv\.lock|go\.sum|package-lock\.json|yarn\.lock|pnpm-lock\.yaml)$''']
