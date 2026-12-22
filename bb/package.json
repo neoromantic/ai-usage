@@ -41,10 +41,10 @@
     "build": "bun scripts/sync-demo.ts && bb plugin build",
     "typecheck": "bun scripts/sync-demo.ts && tsc --noEmit",
     "test": "bun scripts/sync-demo.ts && bun test",
-    "lint": "oxlint --deny-warnings . \"$(cd ../scripts/demo && pwd)\"/*.ts",
-    "check:knip": "knip",
+    "lint": "bun lint --no-script --threads=4 --deny-warnings . \"$(cd ../scripts/demo && pwd)\"/*.ts",
+    "check:knip": "bun --bun knip",
     "mirrors": "cd .. && bun install --cwd tools/coherence --frozen-lockfile --omit=optional --ignore-scripts >/dev/null && base=$(git merge-base origin/main HEAD) && DO_NOT_TRACK=1 COHERENCE_NO_UPDATE_CHECK=1 tools/coherence/node_modules/.bin/coherence query mirrors --no-history --json --base $base | jq -e --arg changed \"$(git diff --name-only $base HEAD)\" '.base.born | map(select(any(.sites[]; .file as $f | $changed | split(\"\\n\") | index($f))))'",
-    "check": "bun fmt --check . ../scripts/demo/*.ts && bun run lint && bun run typecheck && bun run test && bun run build && bun run check:knip"
+    "check": "bun fmt --no-script --check . ../scripts/demo/*.ts && bun run lint && bun run typecheck && bun run test && bun run build && bun run check:knip"
   },
   "dependencies": {
     "@get-bb/plugin-sdk": "0.6.49",
@@ -56,7 +56,7 @@
     "@interfere/landmines": "0.1.0",
     "@radix-ui/react-dialog": "^1.1.19",
     "@types/better-sqlite3": "^7.6.12",
-    "@types/bun": "^1.3.0",
+    "@types/bun": "^1.5.0",
     "@types/node": "^25",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
@@ -65,7 +65,6 @@
     "clsx": "^2.1.1",
     "knip": "6.45.1",
     "msw": "2.15.0",
-    "oxlint": "1.94.0",
     "sonner": "^1.7.4",
     "tailwind-merge": "^3.4.0",
     "typescript": "^5.7.0"
@@ -88,5 +87,14 @@
     "host": "./host.ts",
     "skills": []
   },
-  "packageManager": "bun@1.4.5"
+  "packageManager": "bun@1.5.0",
+  "packageExtensions": {
+    "@interfere/landmines": {
+      "peerDependenciesMeta": {
+        "oxlint": {
+          "optional": true
+        }
+      }
+    }
+  }
 }

@@ -349,11 +349,12 @@ jobs:
             ~/go/pkg/mod
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
-  # The BB plugin in bb/: bun fmt and oxlint on it and on scripts/demo's
+  # The BB plugin in bb/: bun fmt and bun lint on it and on scripts/demo's
   # TypeScript, its types, its tests, which read docs/demo, its build with
   # BB's own bb plugin build, from the bb-app package, and Knip, with
-  # bb/knip.json. oxlint's landmines rules need Node 22.18 or later. Bun is
-  # the one bb/package.json pins, because its version is the formatter's.
+  # bb/knip.json. The bb command and tsc run on Node. Bun is the one
+  # bb/package.json pins, because its version is the formatter's and the
+  # linter's.
   plugin:
     needs: changes
     if: needs.changes.outputs.plugin == 'true'
@@ -380,6 +381,8 @@ jobs:
     uses: neoromantic/devkit/.github/workflows/hygiene.yml@v1
     permissions:
       contents: read
+    with:
+      toolchain: true
 
   # The one check a branch ruleset requires: every job above passed or was
   # not needed.

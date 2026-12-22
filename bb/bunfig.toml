@@ -1,2 +1,77 @@
 [fmt]
 printWidth = 100
+
+[lint]
+typeAware = false
+
+# devkit:lint v1 (managed by devkit): edit in https://github.com/neoromantic/devkit/blob/main/templates/lint.toml
+# This repo's own settings go in [lint] above, its exceptions in [[lint.overrides]] below:
+# https://github.com/neoromantic/devkit/blob/main/docs/standards/lint-format.md
+[[lint.plugins]]
+name = "landmines-testing"
+specifier = "@interfere/landmines/testing"
+
+[[lint.plugins]]
+name = "landmines-style"
+specifier = "@interfere/landmines/style"
+
+[[lint.plugins]]
+name = "landmines-structure"
+specifier = "@interfere/landmines/structure"
+
+[[lint.plugins]]
+name = "landmines-types"
+specifier = "@interfere/landmines/types"
+
+[lint.categories]
+correctness = "error"
+
+[lint.rules]
+eqeqeq = ["error", "always", { null = "ignore" }]
+no-fallthrough = ["error", { commentPattern = "(?i:falls?\\s?through)" }]
+array-callback-return = "error"
+no-self-compare = "error"
+no-case-declarations = "error"
+no-prototype-builtins = "error"
+no-constructor-return = "error"
+no-unused-vars = [
+  "error",
+  { ignoreRestSiblings = true, varsIgnorePattern = "^_", argsIgnorePattern = "^_", caughtErrorsIgnorePattern = "^_", destructuredArrayIgnorePattern = "^_" },
+]
+no-restricted-properties = [
+  "error",
+  { object = "mock", property = "module", message = "mock.module replaces a module for the whole test process, and mock.restore() does not undo it. Use the real module, a local substitute or MSW (docs/standards/testing.md)." },
+]
+no-restricted-imports = [
+  "error",
+  { paths = [
+    { name = "bun:test", importNames = ["setDefaultTimeout"], message = "Do not raise the default test timeout. Split slow sweeps with test.each, or run slow shared setup once in beforeAll." },
+  ] },
+]
+no-empty = ["error", { allowEmptyCatch = true }]
+no-constant-binary-expression = [
+  "error",
+  { allowLiteralToggle = false, checkRelationalComparisons = true },
+]
+no-empty-pattern = ["error", { allowObjectPatternsAsParameters = false }]
+no-irregular-whitespace = ["error", { skipComments = false }]
+no-loss-of-precision = ["error", { ignoreDecimals = false }]
+no-unused-expressions = ["error", { allowShortCircuit = false, allowTernary = false }]
+"@typescript-eslint/ban-ts-comment" = "error"
+"promise/no-callback-in-promise" = "off"
+"react/rules-of-hooks" = "error"
+"react/jsx-key" = ["error", { checkArraysOutsideJSX = true }]
+"react/jsx-no-comment-textnodes" = "error"
+"jsx-a11y/control-has-associated-label" = "off"
+"jsx-a11y/prefer-tag-over-role" = "off"
+"landmines-testing/no-fixed-sleep" = "error"
+"landmines-testing/no-flake-masking" = "error"
+"landmines-testing/no-test-doubles" = "error"
+"landmines-testing/no-unsignaled-poll" = "error"
+"landmines-testing/strict-msw" = "error"
+"landmines-style/no-comments" = "error"
+"landmines-structure/colocated-tests" = "error"
+"landmines-structure/package-exports" = "error"
+"landmines-structure/test-file-names" = "error"
+"landmines-types/no-explicit-return-types" = "error"
+# /devkit:lint

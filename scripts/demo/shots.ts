@@ -447,7 +447,7 @@ async function shrink(path: string) {
 async function shoot(s: Shot) {
   const theme = s.theme ?? "dark";
   let body: string;
-  let title = "ai-usage";
+  const title = "ai-usage";
   if (s.keys) {
     const screen = await view(s.from, s.cols, s.rows ?? 50, theme, s.keys);
     body = html(s.cut ? cutText(screen, s.cut) : screen, theme);

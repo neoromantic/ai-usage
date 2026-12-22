@@ -312,7 +312,7 @@ export default async function plugin(bb: BbPluginApi) {
     try {
       return jobs.start(hostId, kind, work).id;
     } catch (error) {
-      if (error instanceof BusyError) throw new Error(error.message);
+      if (error instanceof BusyError) throw new Error(error.message, { cause: error });
       throw error;
     }
   }

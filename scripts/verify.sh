@@ -21,8 +21,8 @@
 #   stack    a relay on 127.0.0.1 and two made-up devices in homes of their
 #            own: a team key, a join, a collect on each, and the first's
 #            report lists both
-#   plugin   the BB plugin in bb/: bun install, bun fmt and oxlint on it and
-#            on scripts/demo's TypeScript, its types, its tests, which read
+#   plugin   the BB plugin in bb/: bun install, bun fmt and bun lint on it
+#            and on scripts/demo's TypeScript, its types, its tests, which read
 #            docs/demo, bb plugin build, and Knip
 #   app      the menu bar app's checks, and a build of it (macOS)
 #   pictures the app's pictures of the team demo, every tab and state in
