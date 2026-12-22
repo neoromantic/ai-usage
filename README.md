@@ -342,7 +342,7 @@ The app computes nothing itself. It runs `ai-usage report --json` every minute a
 
 AI Usage is also a plugin for [BB](https://getbb.app): the team report on a page of its own, with the same attention, subscriptions, forecasts, cost and its questions, devices × subscriptions, and devices as the console, and a Team usage card in the sidebar's footer. It shows `ai-usage report --json` as ai-usage words it, as the menu bar app does.
 
-It is in BB's plugin catalog: in BB, open Plugins, search for AI Usage, and click Install. Or, in a terminal:
+It is in BB's [plugin catalog](https://getbb.app/marketplace/ai-usage): in BB, open Plugins, search for AI Usage, and click Install. Or, in a terminal:
 
 ```sh
 bb plugin install ai-usage
