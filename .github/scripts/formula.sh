@@ -58,7 +58,7 @@ linux_amd64=$(sha ai-usage_linux_amd64)
 
 cat <<EOF
 class AiUsage < Formula
-  desc "Quota left and token use for Claude Code, Codex, and Grok, per machine and team"
+  desc "Claude Code, Codex, Grok, and Antigravity quota and tokens per machine and team"
   homepage "https://github.com/neoromantic/ai-usage"
 EOF
 # Homebrew reads the version from a GitHub release URL, and audit --strict
