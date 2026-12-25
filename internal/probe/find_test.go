@@ -207,7 +207,7 @@ func TestClaudeVersionAsked(t *testing.T) {
 // lead to.
 func TestClaudeKind(t *testing.T) {
 	for path, want := range map[string]string{
-		"/opt/homebrew/bin/claude": kindHomebrew,
+		"/opt/homebrew/bin/claude":                                        kindHomebrew,
 		"/opt/homebrew/lib/node_modules/@anthropic-ai/claude-code/cli.js": kindNPM,
 		"/home/ann/.npm-global/bin/claude":                                kindNPM,
 		"/usr/bin/claude":                                                 "",
