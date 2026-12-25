@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setSystemTime, test } from "bun:test";
 import type { BbPluginApi, ExperimentalPluginRpcHandlersWithContext } from "@get-bb/plugin-sdk";
 import { experimental_sanitizeInheritedChildProcessEnv as sanitize } from "@get-bb/plugin-sdk/host";
 import plugin from "../server";
@@ -270,54 +270,37 @@ describe("jobs", () => {
   });
 });
 
-test("a late report cannot undo a quota reset on the machine that collected", async () => {
-  const reading = (at: string, reset: string, percent: number, generated = at) => {
-    const windows = [{ name: "7d", main: true, limits: true, resets_at: reset, percent }];
-    const accounts = [
-      { label: "ann@acme.dev", subscription: true, quota: { observed_at: at, windows } },
-    ];
-    const json = {
-      schema_version: SCHEMA_VERSION,
-      generated_at: generated,
-      collector: { last_run_at: at },
-      team: { providers: [{ provider: "codex", accounts }] },
-    };
-    return { code: 0, timedOut: false, stdout: "", message: "", json };
+const reading = (at: string, reset: string, percent: number, generated = at) => {
+  const windows = [{ name: "7d", main: true, limits: true, resets_at: reset, percent }];
+  const accounts = [
+    { label: "ann@acme.dev", subscription: true, quota: { observed_at: at, windows } },
+  ];
+  const json = {
+    schema_version: SCHEMA_VERSION,
+    generated_at: generated,
+    collector: { last_run_at: at },
+    team: { providers: [{ provider: "codex", accounts }] },
   };
-  const nextReset = "2026-09-08T12:00:00Z";
-  const run = "2026-09-01T12:00:03Z";
-  const collected = reading(run, nextReset, 2, "2026-09-01T12:00:18Z");
-  const old = reading("2026-09-01T11:59:58Z", "2026-09-01T12:00:00Z", 100);
-  const polls = new Map([
-    ["old", old],
-    ["new", reading("2026-09-01T12:00:15Z", nextReset, 100)],
-    ["same", reading(run, nextReset, 2)],
-    ["other", old],
-  ]);
-  const release = Promise.withResolvers<void>();
+  return { code: 0, timedOut: false, stdout: "", message: "", json };
+};
+
+const quota = (r: unknown) =>
+  left(limitingWindows(readReport(r).team.providers[0]!.accounts[0]!)[0]);
+
+const flush = () => new Promise<void>((done) => setImmediate(done));
+
+async function serve(ids: string[], run: (command: string, hostId: string) => Promise<unknown>) {
   const host = {
     experimental_onSignal() {},
-    async call(method: string, input: RunInput, { hostId }: { hostId: string }) {
-      if (method === "probe") return probe();
-      if (input.args[0] === "report") {
-        await release.promise;
-        return polls.get(hostId);
-      }
-      if (input.args[0] === "collect") return collected;
-      throw new Error("unexpected command");
-    },
+    call: async (method: string, input: RunInput, { hostId }: { hostId: string }) =>
+      method === "probe" ? probe() : run(input.args[0]!, hostId),
   };
   type Handlers = ExperimentalPluginRpcHandlersWithContext<typeof rpcContract>;
   let rpc!: Handlers;
-  const machines = [...polls.keys()].map((id) => ({
-    id,
-    name: id,
-    status: "connected",
-    type: "persistent",
-  }));
+  const machines = ids.map((id) => ({ id, name: id, status: "connected", type: "persistent" }));
   await plugin({
     sdk: {
-      system: { config: async () => ({ primaryHostId: "old" }) },
+      system: { config: async () => ({ primaryHostId: ids[0] }) },
       hosts: { list: async () => machines },
     },
     hosts: { experimental_client: () => host },
@@ -329,16 +312,36 @@ test("a late report cannot undo a quota reset on the machine that collected", as
     background: { service() {} },
     storage: { kv: { get: async () => undefined } },
     realtime: { publish() {} },
+    log: { warn() {} },
     onDispose() {},
   } as unknown as BbPluginApi);
   const caller = { experimental_caller: { kind: "client" } } as const;
-  const state = (hostId: string, hash: string | null = null) => rpc.state({ hostId, hash }, caller);
-  const quota = (r: unknown) =>
-    left(limitingWindows(readReport(r).team.providers[0]!.accounts[0]!)[0]);
-  const flush = () => new Promise<void>((done) => setImmediate(done));
+  return {
+    state: (hostId: string, hash: string | null = null) => rpc.state({ hostId, hash }, caller),
+    collect: (hostId: string) => rpc.collect({ hostId }, caller),
+  };
+}
 
-  for (const { id } of machines) expect((await state(id)).refreshing).toBe(true);
-  for (const hostId of ["old", "new", "same"]) await rpc.collect({ hostId }, caller);
+test("a late report cannot undo a quota reset on the machine that collected", async () => {
+  const nextReset = "2026-09-08T12:00:00Z";
+  const run = "2026-09-01T12:00:03Z";
+  const collected = reading(run, nextReset, 2, "2026-09-01T12:00:18Z");
+  const old = reading("2026-09-01T11:59:58Z", "2026-09-01T12:00:00Z", 100);
+  const polls = new Map([
+    ["old", old],
+    ["new", reading("2026-09-01T12:00:15Z", nextReset, 100)],
+    ["same", reading(run, nextReset, 2)],
+    ["other", old],
+  ]);
+  const release = Promise.withResolvers<void>();
+  const { state, collect } = await serve([...polls.keys()], async (command, hostId) => {
+    if (command === "collect") return collected;
+    await release.promise;
+    return polls.get(hostId);
+  });
+
+  for (const id of polls.keys()) expect((await state(id)).refreshing).toBe(true);
+  for (const id of ["old", "new", "same"]) await collect(id);
   await flush();
   const fresh = await state("old");
   expect(quota(fresh.report)).toBe("98%");
@@ -350,6 +353,54 @@ test("a late report cannot undo a quota reset on the machine that collected", as
   expect((await state("same")).hash).toBe(fresh.hash);
   expect(quota((await state("new")).report)).toBe("0%");
   expect(quota((await state("other")).report)).toBe("0%");
+});
+
+test("a machine that stops answering keeps its last quota, marked as an error until it answers", async () => {
+  const at = Date.parse("2026-09-01T12:00:00Z");
+  const reset = "2026-09-08T12:00:00Z";
+  let answer = async () => reading("2026-09-01T12:00:00Z", reset, 100);
+  const { state, collect } = await serve(["h"], () => answer());
+  const poll = async (seconds: number) => {
+    setSystemTime(at + seconds * 1000);
+    await state("h");
+    await flush();
+    return state("h");
+  };
+  try {
+    expect((await poll(0)).view.phase).toBe("ready");
+
+    answer = () => Promise.reject(new Error("the machine did not answer"));
+    const failed = await poll(60);
+    expect(failed.view).toMatchObject({ phase: "error", error: "the machine did not answer" });
+    expect(quota(failed.report)).toBe("0%");
+    expect(failed.reportAt).toBe(at);
+
+    answer = async () => reading("2026-09-01T12:02:00Z", reset, 2);
+    const back = await poll(120);
+    expect(back.view).toMatchObject({ phase: "ready", error: null });
+    expect(quota(back.report)).toBe("98%");
+
+    answer = () => Promise.reject(new Error("the machine did not answer"));
+    await collect("h");
+    await flush();
+    expect((await state("h")).view.phase).toBe("error");
+
+    const late = Promise.withResolvers<never>();
+    answer = () => late.promise;
+    setSystemTime(at + 180_000);
+    await state("h");
+    await flush();
+    answer = async () => reading("2026-09-01T12:03:00Z", reset, 3);
+    await collect("h");
+    await flush();
+    late.reject(new Error("the machine did not answer"));
+    await flush();
+    const after = await state("h");
+    expect(after.view.phase).toBe("ready");
+    expect(quota(after.report)).toBe("97%");
+  } finally {
+    setSystemTime();
+  }
 });
 
 describe("installing", () => {

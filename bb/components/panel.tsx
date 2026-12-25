@@ -146,6 +146,12 @@ export function PanelPage({ subPath }: { subPath: string }) {
   );
 }
 
+function from(reportAt: number | null, now: number) {
+  return reportAt !== null
+    ? ` · the report is from ${ago(new Date(reportAt).toISOString(), now)}`
+    : "";
+}
+
 function Quiet({ children }: { children: ReactNode }) {
   return (
     <div className="flex items-center gap-2 rounded-lg border border-dashed border-border px-4 py-6 text-sm text-muted-foreground">
@@ -200,7 +206,12 @@ function Body({
     case "needs-first-run":
       return <FirstRun view={view} job={job} />;
     case "error":
-      return <Failed view={view} job={job} />;
+      return (
+        <div className="space-y-6">
+          <Failed view={view} job={job} since={report !== null ? from(state.reportAt, now) : ""} />
+          {report !== null ? <ReportView report={report} now={now} answer={answer} /> : null}
+        </div>
+      );
     default:
       break;
   }
@@ -246,9 +257,7 @@ function Banners({
     out.push(
       <Banner key="offline" tone="tight">
         {machine(view)} is offline
-        {reportAt !== null
-          ? ` · the report is from ${ago(new Date(reportAt).toISOString(), now)}`
-          : ""}
+        {from(reportAt, now)}
       </Banner>,
     );
   }
@@ -470,12 +479,13 @@ function FirstRun({ view, job }: { view: HostView; job: JobView | null }) {
   );
 }
 
-function Failed({ view, job }: { view: HostView; job: JobView | null }) {
+function Failed({ view, job, since }: { view: HostView; job: JobView | null; since: string }) {
   const rpc = useRpc<typeof rpcContract>();
   return (
     <div className="space-y-3">
       <Banner tone="out">
         ai-usage on {machine(view)} did not give a report: {view.error ?? "no answer"}
+        {since}
       </Banner>
       <div className="flex gap-2">
         <Button
