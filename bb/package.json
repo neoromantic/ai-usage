@@ -67,7 +67,7 @@
     "msw": "2.15.0",
     "sonner": "^1.7.4",
     "tailwind-merge": "^3.4.0",
-    "typescript": "^5.7.0"
+    "typescript": "7.0.2"
   },
   "engines": {
     "bb": ">=0.46.1",
