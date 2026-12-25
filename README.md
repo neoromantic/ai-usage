@@ -558,7 +558,7 @@ Joining saves the previous key as `team.key.previous`, drops the cached team, an
 
 A key cannot be revoked. To shut someone out, start a new team and join the remaining machines to it: on one machine, move `team.key` out of the state folder, run `ai-usage` to generate a new key, and give that key to the others.
 
-In the team view, token counts add up across machines. Each quota window shows the newest reading any machine has for that account. When a refresh overlaps a background check in the interactive terminal or BB, the newer report stays on screen even if the older one arrives last.
+In the team view, token counts add up across machines. Each quota window shows the newest reading any machine has for that account. When a refresh overlaps a background check in the interactive terminal or BB, the newer report stays on screen even if the older one arrives last. When BB cannot read a new report from a machine, the page and the Team usage card keep the last one and say that it could not be read again and how old it is.
 
 While any machine in the team runs a release before v0.4.0, every machine sends the snapshot such a release reads, without weighted tokens, so that none drops out of its view. The team's weighted tokens are then estimated from input and output, marked `~`, and the legend names the machines holding them back and what to do: releases from v0.2.5 on should update within 15 minutes, and one that has not, as when its update fails or Homebrew installed it, takes `ai-usage update` on it; older ones need `install.sh` again. A retired machine on an old release, or one silent for over a week, holds them back until `ai-usage team forget-device` forgets it.
 

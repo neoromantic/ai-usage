@@ -1,12 +1,13 @@
 import { useBbNavigate } from "@get-bb/plugin-sdk/app";
 import { Button } from "@/components/ui/button";
-import { attentionTone, attentionWords, left, limitingWindows, provider } from "../src/format";
+import { ago, attentionTone, attentionWords, left, limitingWindows, provider } from "../src/format";
 import { Bar, Dot, Spinner } from "./bits";
-import { PANEL_PATH, useAiUsage } from "./use-ai-usage";
+import { PANEL_PATH, useAiUsage, useNow } from "./use-ai-usage";
 
 export function FooterCard({ dismiss }: { dismiss: () => void }) {
   const { state } = useAiUsage();
   const navigate = useBbNavigate();
+  const now = useNow();
   const report = state?.report ?? null;
   const open = () => {
     navigate.toPluginPanel(PANEL_PATH);
@@ -36,6 +37,15 @@ export function FooterCard({ dismiss }: { dismiss: () => void }) {
         </div>
       ) : (
         <>
+          {state.view.phase !== "ready" ? (
+            <div className="flex items-center gap-2" title={state.view.error ?? undefined}>
+              <Dot state="over" />
+              Can't read report
+              {state.reportAt !== null
+                ? ` · last read ${ago(new Date(state.reportAt).toISOString(), now)}`
+                : ""}
+            </div>
+          ) : null}
           {report.attention.length > 0 ? (
             <ul className="space-y-1">
               {report.attention.slice(0, 3).map((a, i) => {

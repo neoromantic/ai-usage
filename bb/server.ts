@@ -182,7 +182,20 @@ export default async function plugin(bb: BbPluginApi) {
   async function runReport(hostId: string, probe: Probe, command: "report" | "collect") {
     const c = cache(hostId);
     const atStart = c.report;
-    const out = await run(hostId, probe, [command, "--json"], TIMEOUT[command], { json: true });
+    const out = await run(hostId, probe, [command, "--json"], TIMEOUT[command], {
+      json: true,
+    }).catch((error: unknown) => {
+      c.reportCheckedAt = Date.now();
+      if (c.report === atStart) {
+        c.reportState = {
+          ok: false,
+          schemaMismatch: false,
+          nothingCollected: false,
+          error: error instanceof Error ? error.message : String(error),
+        };
+      }
+      throw error;
+    });
     if (command === "collect" && out.code !== 0) throw new Error(out.message || "the run failed");
     const current = c.report;
     if (out.code === 0 && out.json !== null) {
@@ -233,7 +246,6 @@ export default async function plugin(bb: BbPluginApi) {
       await runReport(hostId, probe, "report");
     })()
       .catch((error: unknown) => {
-        c.reportCheckedAt = Date.now();
         bb.log.warn(
           `report of ${hostId} failed: ${error instanceof Error ? error.message : String(error)}`,
         );
