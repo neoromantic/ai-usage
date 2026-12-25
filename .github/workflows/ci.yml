@@ -25,7 +25,9 @@ jobs:
   # A pull request that changes only Markdown, pictures, docs/, the BB plugin,
   # or the menu bar app starts no Go job, unless it changes macos/build.sh,
   # which lint checks, or a release's notes in docs/releases/, as the release
-  # may rely on that pull request's ci. The plugin's job runs when bb/, the
+  # may rely on that pull request's ci. With the same exceptions, one that
+  # besides those changes only Go tests and testdata/, which no binary holds,
+  # starts no install or brew job. The plugin's job runs when bb/, the
   # report's JSON, the demo, scripts/demo's TypeScript, or this workflow
   # changes. A push to main and a run by hand run every job.
   changes:
@@ -35,6 +37,7 @@ jobs:
       pull-requests: read
     outputs:
       go: ${{ steps.files.outputs.go }}
+      binary: ${{ steps.files.outputs.binary }}
       plugin: ${{ steps.files.outputs.plugin }}
     steps:
       - id: files
@@ -43,19 +46,19 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
         run: |
           go=true
+          binary=true
           plugin=true
           if [ -n "$PR" ]; then
             files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[] | .filename, .previous_filename // empty')
             printf '%s\n' "$files"
-            if ! printf '%s\n' "$files" | grep -vqE '^(docs|bb|macos)/|\.(md|png|jpe?g|gif|svg|webp)$' &&
-              ! printf '%s\n' "$files" | grep -qE '^(macos/build\.sh$|docs/releases/)'; then
-              go=false
+            other='^(docs|bb|macos)/|\.(md|png|jpe?g|gif|svg|webp)$'
+            if ! printf '%s\n' "$files" | grep -qE '^(macos/build\.sh$|docs/releases/)'; then
+              printf '%s\n' "$files" | grep -vqE "$other" || go=false
+              printf '%s\n' "$files" | grep -vqE "$other|_test\.go$|/testdata/" || binary=false
             fi
             printf '%s\n' "$files" | grep -qE '^(bb/|internal/view/|internal/snapshot/|docs/demo/|scripts/demo/[^/]+\.ts$|\.github/workflows/ci\.yml$)' || plugin=false
           fi
-          echo "go=$go plugin=$plugin"
-          echo "go=$go" >>"$GITHUB_OUTPUT"
-          echo "plugin=$plugin" >>"$GITHUB_OUTPUT"
+          printf '%s\n' "go=$go" "binary=$binary" "plugin=$plugin" | tee -a "$GITHUB_OUTPUT"
 
   # gofmt; go vet, staticcheck and deadcode for every release OS, macOS
   # among them, though CI runs no macOS job: a Mac checks macOS before the
@@ -196,7 +199,7 @@ jobs:
   # changes how ai-usage installs there (see docs/releasing.md).
   install:
     needs: changes
-    if: needs.changes.outputs.go == 'true'
+    if: needs.changes.outputs.binary == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -240,7 +243,7 @@ jobs:
   # same smoke before the push; launchd is left to the unit tests.
   brew:
     needs: changes
-    if: needs.changes.outputs.go == 'true'
+    if: needs.changes.outputs.binary == 'true'
     runs-on: ubuntu-latest
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
