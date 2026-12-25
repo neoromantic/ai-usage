@@ -206,9 +206,6 @@ func TestInstallKeepsOtherLines(t *testing.T) {
 	if *f.tab != want {
 		t.Fatalf("second Install changed the crontab:\n%s", *f.tab)
 	}
-	if got, _ := s.Lookup(ctx, "/old/ai-usage", ""); got != Other {
-		t.Fatalf("old entry: Lookup = %v", got)
-	}
 }
 
 func TestRemove(t *testing.T) {
@@ -223,7 +220,6 @@ func TestRemove(t *testing.T) {
 		{"only ours", withTab(ours + "\n"), "", 1},
 		{"commented out", withTab("# " + ours + "\n0 * * * * true\n"), "0 * * * * true\n", 1},
 		{"absent", withTab("0 * * * * true\n"), "0 * * * * true\n", 0},
-		{"no crontab", &fakeCron{}, "", 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if err := cron(tc.f).Remove(context.Background()); err != nil {

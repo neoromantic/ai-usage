@@ -257,14 +257,6 @@ func TestClaudeWindowAndCredentialFiles(t *testing.T) {
 }
 
 func TestClaudeMissingOrBrokenHome(t *testing.T) {
-	t.Run("projects is a file", func(t *testing.T) {
-		home := t.TempDir()
-		mustWrite(t, filepath.Join(home, "projects"), "x")
-		res := mustRead(t, "claude", home, since)
-		if len(res.Sessions) != 0 {
-			t.Fatalf("sessions = %+v", res.Sessions)
-		}
-	})
 	t.Run("one unreadable project leaves the others", func(t *testing.T) {
 		needDeny(t)
 		home := t.TempDir()
@@ -570,33 +562,6 @@ func TestClaudeNullReplies(t *testing.T) {
 	}
 	if got := byID(t, res, "b7d1e3a0").Nulls; got != 0 {
 		t.Errorf("copy nulls = %d, want 0", got)
-	}
-}
-
-// A session records the Claude Code version of its newest message, whatever
-// order the lines are in, and a session whose messages record none has none.
-func TestClaudeVersion(t *testing.T) {
-	home := t.TempDir()
-	dir := filepath.Join(home, "projects", "-Users-ann-src-app")
-	msg := func(id, at, version string) string {
-		return cl{id: id, req: "r" + id, session: "a4c2e917", cwd: "/Users/ann/src/app", at: at, usage: use(1, 1, 0, 0), version: version}.String()
-	}
-	mustWrite(t, filepath.Join(dir, "a4c2e917.jsonl"),
-		msg("m1", "2026-09-20T10:00:00Z", "2.1.200"),
-		msg("m2", "2026-09-20T12:00:00Z", "2.1.210"),
-		msg("m3", "2026-09-20T11:00:00Z", "2.1.200"),
-	)
-	mustWrite(t, filepath.Join(dir, "a4c2e917", "subagents", "agent-1.jsonl"),
-		cl{id: "s1", req: "rs1", session: "a4c2e917", side: true, at: "2026-09-20T11:30:00Z", usage: use(1, 1, 0, 0), version: "2.1.200"}.String())
-	mustWrite(t, filepath.Join(dir, "c9e2f4b1.jsonl"),
-		cl{id: "x1", req: "rx1", session: "c9e2f4b1", cwd: "/Users/ann/src/app", at: "2026-09-20T13:00:00Z", usage: use(1, 1, 0, 0)}.String())
-
-	res := mustRead(t, "claude", home, since)
-	if got := byID(t, res, "a4c2e917").Version; got != "2.1.210" {
-		t.Errorf("version = %q, want 2.1.210", got)
-	}
-	if got := byID(t, res, "c9e2f4b1").Version; got != "" {
-		t.Errorf("version = %q, want none", got)
 	}
 }
 

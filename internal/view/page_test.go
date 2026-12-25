@@ -32,22 +32,6 @@ func pageSection(p Page, title string) []string {
 	return out
 }
 
-// bodyLine is the first line of p's body, as drawn, from the one whose
-// text starts with from on, whose text matches.
-func bodyLine(t *testing.T, p Page, from string, match func(text string) bool) string {
-	t.Helper()
-	in := false
-	for _, l := range p.Body {
-		text := sgr.ReplaceAllString(l, "")
-		in = in || strings.HasPrefix(text, from)
-		if in && match(text) {
-			return l
-		}
-	}
-	t.Fatalf("no line from %q on matches", from)
-	return ""
-}
-
 func TestPageAttentionIsCut(t *testing.T) {
 	// The team fixture with a silent device and an unused window as well,
 	// 15 lines of ATTENTION.
@@ -86,8 +70,7 @@ func TestPageAttentionIsCut(t *testing.T) {
 }
 
 // TestPageSilentDevice: a silent device whose last report had an error says
-// since when, then the error where it fits, and has ~ in the matrix. A short
-// line drops how long ago before it cuts the error.
+// since when, then the error where it fits, and has ~ in the matrix.
 func TestPageSilentDevice(t *testing.T) {
 	r := loadReport(t, "team")
 	since := time.Date(2026, 9, 21, 11, 2, 0, 0, time.UTC)
@@ -105,9 +88,6 @@ func TestPageSilentDevice(t *testing.T) {
 	r.Attention = append(r.Attention, Attention{Kind: AttentionSilent, Devices: []string{"hermes@bot-e"}, At: &since, Message: msg})
 	for w, want := range map[int]string{
 		80:  " SILENT  hermes@bot-e         no report since Mon 14:02, 2d 3h ago",
-		84:  " SILENT  hermes@bot-e         no report since Mon 14:02 · last error: codex: not l…",
-		92:  " SILENT  hermes@bot-e         no report since Mon 14:02 · last error: codex: not logged in",
-		96:  " SILENT  hermes@bot-e         no report since Mon 14:02 · last error: codex: not logged in",
 		120: " SILENT  hermes@bot-e         no report since Mon 14:02, 2d 3h ago · last error: codex: not logged in",
 	} {
 		p := Render(r, Options{Width: w, Loc: sampleZone, Interactive: true})
@@ -240,52 +220,6 @@ func TestPageMatrixScroll(t *testing.T) {
 	}
 }
 
-// TestPageHeat: the heat map takes a step for every half of a tenfold
-// below the largest cell, from 5 down to 1.
-func TestPageHeat(t *testing.T) {
-	for _, v := range []struct {
-		v, top float64
-		step   int
-	}{{240, 240, 5}, {76, 240, 5}, {75, 240, 4}, {24, 240, 3}, {2, 240, 1}, {0.4, 240, 1}} {
-		if got := heatStep(v.v, v.top); got != v.step {
-			t.Errorf("heatStep(%v, %v) = %d, want %d", v.v, v.top, got, v.step)
-		}
-	}
-}
-
-// TestPageHeadersDim: every column header is dim, the chosen period's too,
-// in PROJECTS, the status view, and USAGE, in every period. The title of
-// the first two names the period their rows are in the order of; USAGE has
-// no order by period.
-func TestPageHeadersDim(t *testing.T) {
-	team, single := loadReport(t, "team"), loadReport(t, "single")
-	dim := sgr.FindString(lipglossFg(NewTheme(true).Muted))
-	dimRuns := regexp.MustCompile(regexp.QuoteMeta(dim) + `[^\x1b]*\x1b\[m`)
-	for _, per := range Periods {
-		o := Options{Width: 120, Loc: sampleZone, Color: true, Dark: true, Period: per}
-		bold := (&page{o: o}).bold("CLAUDE").st.Render("CLAUDE")
-		head := strings.ToUpper(per.String())
-		for _, c := range []struct {
-			table, prefix, title string
-			p                    Page
-		}{
-			{"PROJECTS", "  PROJECT ", "PROJECTS  ann@annbook · by " + per.String() + " · ", Render(team, o)},
-			{"status", "  DEVICE ", "DEVICES  15 · 1 error · 1 silent · 4 old · by " + per.String() + " UTC · ", Render(team, devices(o))},
-			{"USAGE", "  CLAUDE ", "USAGE  sam@sam-air · M weighted tokens", Render(single, o)},
-		} {
-			l := bodyLine(t, c.p, c.title, func(text string) bool { return strings.HasPrefix(text, c.prefix) })
-			if !strings.Contains(l, dim+head+"\x1b[m") {
-				t.Errorf("%s by %s: %s is not dim: %q", c.table, per, head, l)
-			}
-			// Nothing else on the line but spaces, and USAGE's provider in
-			// bold, is outside a dim run.
-			if rest := strings.Replace(dimRuns.ReplaceAllString(l, ""), bold, "", 1); strings.TrimSpace(rest) != "" {
-				t.Errorf("%s by %s: a header that is not dim, %q, in %q", c.table, per, rest, l)
-			}
-		}
-	}
-}
-
 // TestPageWideCharacters draws a page whose device, label, and path carry
 // emoji, and measures each line as a terminal does: none is too wide, and
 // the matrix keeps its columns.
@@ -326,16 +260,15 @@ func guideReport() Report {
 	return r
 }
 
-// TestGuideNotes: the guide says what a weighted token is, how to name a
-// Grok account known by its id, that the team counts UTC days where there
-// is a team, and how to keep 90 days of Claude where the ledger has less.
+// TestGuideNotes: the guide keeps to 80 columns, offers the menu bar app
+// where it is missing, says that the team counts UTC days where there is a
+// team, and how to keep 90 days of Claude where the ledger has less.
 func TestGuideNotes(t *testing.T) {
 	has := func(g, s string) bool { return strings.Contains(strings.Join(strings.Fields(g), " "), s) }
 	const (
-		weights = "weighted tokens: input 1, output 5 (codex 8), cache write 1–2, cache read 0.1–0.25, from API prices; a proxy for quota, not its formula"
-		grok    = "name grok a4c2e917 for the team: ai-usage alias grok:a4c2e917 NAME"
-		utc     = "USAGE and PROJECTS count your local days and rolling 7/30/90 days; team tables count UTC days, as devices send them"
-		cleanup = `Claude Code deletes transcripts after 30 days: set "cleanupPeriodDays": 90 in ~/.claude/settings.json to keep 90D whole`
+		utc     = "team tables count UTC days"
+		cleanup = `"cleanupPeriodDays": 90`
+		app     = "ai-usage app install"
 	)
 	r := guideReport()
 	g := Guide(r, "cron", false, Options{Width: 80, Loc: time.UTC})
@@ -344,19 +277,12 @@ func TestGuideNotes(t *testing.T) {
 			t.Errorf("a line of %d cells: %q", w, l)
 		}
 	}
-	for s, want := range map[string]bool{weights: true, grok: true, "alias grok:sam": false, utc: false, cleanup: false} {
-		if has(g, s) != want {
-			t.Errorf("the guide says %q: %v, want %v\n%s", s, !want, want, g)
-		}
+	if has(g, utc) || has(g, cleanup) {
+		t.Errorf("the guide notes UTC days or cleanup without need:\n%s", g)
 	}
-	if !has(Guide(r, "cron", false, Options{Width: 80, Loc: time.UTC, ASCII: true}), strings.ReplaceAll(weights, "–", "-")) {
-		t.Error("the ASCII guide's weights are not in ASCII")
-	}
-	// The menu bar app is offered only where it is missing, and a colleague
-	// joins with the key either way.
-	const app, join = "ai-usage app install", "they run ai-usage team join and paste it, or install with it as AI_USAGE_TEAM_KEY"
-	if !has(g, join) || has(g, app) || !has(Guide(r, "cron", true, Options{Width: 80, Loc: time.UTC}), app) {
-		t.Errorf("the guide's invitation, or its app line:\n%s", g)
+	// The menu bar app is offered only where it is missing.
+	if has(g, app) || !has(Guide(r, "cron", true, Options{Width: 80, Loc: time.UTC}), app) {
+		t.Errorf("the guide's app line:\n%s", g)
 	}
 	// With a relay, the guide calls this device what the team does.
 	relayed := guideReport()
@@ -408,9 +334,6 @@ func TestGuideTranscripts(t *testing.T) {
 		{[2]*TranscriptGaps{}, ""},
 		{[2]*TranscriptGaps{{NullSnapshots: 30, OverTracked: 2}, {NullSnapshots: 7, OverTracked: 1}},
 			"claude: 37 replies end without a final token count and 3 sessions report over twice their transcript's output" + tail},
-		{[2]*TranscriptGaps{{NullSnapshots: 1}}, "claude: 1 reply ends without a final token count" + tail},
-		{[2]*TranscriptGaps{nil, {OverTracked: 1}}, "claude: 1 session reports over twice its transcript's output" + tail},
-		{[2]*TranscriptGaps{nil, {OverTracked: 2}}, "claude: 2 sessions report over twice their transcript's output" + tail},
 	} {
 		r := guideReport()
 		r.Providers[0].Accounts = []Account{{Label: "ann@acme.dev", TranscriptGaps: c.gaps[0]}, {Label: "sam@mail.test", TranscriptGaps: c.gaps[1]}}

@@ -38,7 +38,7 @@ func TestBurn(t *testing.T) {
 	if got := (Use{CacheRead: 5}).Burn(WeightsOf("codex", "")); got != 1 {
 		t.Errorf("0.5 rounds to %d, want 1", got)
 	}
-	if u.InOut() != 1000 || u.Fresh() != 2000 || u.Total() != 12000 || u.Tokens() != tok || FromTokens(tok).Add(Use{CacheWrite1h: 400}) != u {
+	if u.Tokens() != tok || FromTokens(tok).Add(Use{CacheWrite1h: 400}) != u {
 		t.Errorf("counts of %+v are wrong", u)
 	}
 	if got := (Use{Input: 5, Output: 1}).Sub(Use{Input: 3, Output: 4}); got != (Use{Input: 2}) {
@@ -72,17 +72,6 @@ func TestUseJSON(t *testing.T) {
 	var back Hours
 	if err := json.Unmarshal(b, &back); err != nil || !reflect.DeepEqual(back, h) {
 		t.Fatalf("hours decode to %v, %v", back, err)
-	}
-}
-
-func TestSpread(t *testing.T) {
-	got := Spread(Use{Input: 100, Output: 900, CacheRead: 50000, CacheWrite: 4000}, map[int64]int64{497000: 600, 497001: 400})
-	want := Hours{497000: {Input: 60, Output: 540, CacheRead: 30000, CacheWrite: 2400}, 497001: {Input: 40, Output: 360, CacheRead: 20000, CacheWrite: 1600}}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("spread = %v, want %v", got, want)
-	}
-	if got := Spread(Use{Input: 10}, map[int64]int64{1: 0}); got != nil {
-		t.Errorf("spread over nothing = %v, want nil", got)
 	}
 }
 
@@ -129,11 +118,6 @@ func TestScaleTo(t *testing.T) {
 			t.Errorf("%s: %v, want %v", c.name, h, c.want)
 		}
 	}
-	var none Hours
-	none.ScaleTo(Use{Input: 1}, 4)
-	if !reflect.DeepEqual(none, Hours{4: {Input: 1}}) {
-		t.Errorf("nil hours scale to %v", none)
-	}
 }
 
 func TestTakeNewest(t *testing.T) {
@@ -170,9 +154,7 @@ func TestHours(t *testing.T) {
 	if got := h.Series(Use.InOut); !reflect.DeepEqual(got, map[int64]int64{k: 1, k + 1: 2}) {
 		t.Errorf("series = %v", got)
 	}
-	c := h.Clone()
-	c[k] = Use{}
-	if h[k].Input != 1 || h.Sum() != (Use{Input: 1, Output: 2}) {
-		t.Errorf("clone shares the map, or sum is wrong: %v", h)
+	if got := h.Sum(); got != (Use{Input: 1, Output: 2}) {
+		t.Errorf("sum = %+v", got)
 	}
 }

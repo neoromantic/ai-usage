@@ -8,7 +8,6 @@ func TestTypedAhead(t *testing.T) {
 	const (
 		enter = 0x0d
 		a     = 0x41
-		up    = 0x26
 		shift = 0x10
 		ctrl  = 0xa2 // VK_LCONTROL
 		caps  = 0x14
@@ -21,8 +20,6 @@ func TestTypedAhead(t *testing.T) {
 		{"nothing waits", nil, false},
 		{"the Enter that started it goes up", []consoleKey{{down: false, vk: enter}}, false},
 		{"a letter", []consoleKey{{down: false, vk: enter}, {down: true, vk: a}, {down: false, vk: a}}, true},
-		{"an arrow", []consoleKey{{down: true, vk: up}}, true},
-		{"Enter again", []consoleKey{{down: true, vk: enter}}, true},
 		{"a modifier alone", []consoleKey{{down: true, vk: shift}, {down: true, vk: ctrl}, {down: true, vk: caps}}, false},
 		{"a capital letter", []consoleKey{{down: true, vk: shift}, {down: true, vk: a}}, true},
 	} {

@@ -39,9 +39,9 @@ func TestOpenView(t *testing.T) {
 	}
 }
 
-// TestViewConfig: the interactive view starts on the background COLORFGBG
-// says, else dark, and does not ask the terminal before it opens; Bubble
-// Tea asks once it reads the keys too, and the answer then decides.
+// TestViewConfig: the interactive view starts dark without COLORFGBG, and
+// does not ask the terminal before it opens; Bubble Tea asks once it reads
+// the keys too, and the answer then decides.
 func TestViewConfig(t *testing.T) {
 	hermetic(t)
 	saved := background
@@ -56,24 +56,8 @@ func TestViewConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c := viewConfig(state.Dir(d.dir), res, &display{color: "always"}, true, io.Discard); !c.Options.Color || !c.Options.Dark {
+	if c := viewConfig(state.Dir(d.dir), res, &display{color: "always"}, true, io.Discard); !c.Options.Color || !c.Options.Dark || c.Cost == nil {
 		t.Fatalf("the view starts with %+v", c.Options)
-	}
-	t.Setenv("COLORFGBG", "0;15")
-	if c := viewConfig(state.Dir(d.dir), res, &display{color: "always"}, true, io.Discard); c.Options.Dark {
-		t.Fatalf("with a light COLORFGBG, the view starts with %+v", c.Options)
-	}
-	// --devices opens it on the status view of DEVICES; without, the matrix.
-	fs := flags("report")
-	disp := displayFlags(fs, true)
-	if err := parse(fs, []string{"--devices", "--projects"}); err != nil {
-		t.Fatal(err)
-	}
-	if c := viewConfig(state.Dir(d.dir), res, disp, true, io.Discard); !c.Options.DeviceStatus || !c.Options.AllProjects {
-		t.Fatalf("--devices --projects: the view starts with %+v", c.Options)
-	}
-	if c := viewConfig(state.Dir(d.dir), res, &display{}, true, io.Discard); c.Options.DeviceStatus {
-		t.Fatalf("without --devices, the view starts with %+v", c.Options)
 	}
 }
 

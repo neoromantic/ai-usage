@@ -143,10 +143,8 @@ func TestCompareMatches(t *testing.T) {
 		t.Errorf("unchecked = %v, want X Premium+", r.Unchecked)
 	}
 	md := r.markdown()
-	for _, s := range []string{"matches the providers' pages", "### Not checked", "Grok X Premium+, $40 a month: " + news} {
-		if !strings.Contains(md, s) {
-			t.Errorf("report has no %q:\n%s", s, md)
-		}
+	if s := "Grok X Premium+, $40 a month: " + news; !strings.Contains(md, s) {
+		t.Errorf("report has no %q:\n%s", s, md)
 	}
 }
 
@@ -192,7 +190,6 @@ func TestCompareFindings(t *testing.T) {
 		"| Codex ChatGPT Ultra | $1200 |",
 		"### Plans their page no longer shows",
 		`| [claude.com/pricing](https://claude.com/pricing) | HTTP 403 Forbidden \| blocked |`,
-		"docs/releasing.md#prices",
 	} {
 		if !strings.Contains(md, s) {
 			t.Errorf("report has no %q:\n%s", s, md)

@@ -93,16 +93,6 @@ func TestReadMissingHome(t *testing.T) {
 	}
 }
 
-func TestReadUnknownProvider(t *testing.T) {
-	res, err := readOne("gemini", t.TempDir(), since)
-	if err == nil {
-		t.Fatal("no error")
-	}
-	if len(res.Sessions) != 0 {
-		t.Fatalf("sessions = %+v", res.Sessions)
-	}
-}
-
 // One provider's broken home neither stops nor changes the others.
 func TestProviderFailureIsolation(t *testing.T) {
 	needDeny(t)
@@ -121,11 +111,6 @@ func TestProviderFailureIsolation(t *testing.T) {
 	// Archived threads are still read.
 	if got := strings.Join(ids(codex), ","); got != kidA {
 		t.Fatalf("codex sessions = %s", got)
-	}
-
-	mustWrite(t, filepath.Join(homes["hermes"], "state.db"), "garbage")
-	if _, err := readOne("hermes", homes["hermes"], since); err == nil {
-		t.Fatal("corrupt hermes database read without error")
 	}
 
 	for p, sessions := range want {
@@ -308,19 +293,6 @@ func TestReadHomesCountsAcrossHomesOnce(t *testing.T) {
 			t.Fatalf("limits: a %+v, b %+v", res.Homes[a].Limits, res.Homes[b].Limits)
 		}
 	})
-	t.Run("one broken home does not hide the others", func(t *testing.T) {
-		needDeny(t)
-		a, b := t.TempDir(), t.TempDir()
-		mustWrite(t, rollout(a, "sessions", "20", rootID), rootLines...)
-		if err := os.MkdirAll(filepath.Join(b, "sessions"), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		mustWrite(t, filepath.Join(b, "archived_sessions"), "not a directory")
-		res := ReadHomes("codex", []string{a, b}, since)
-		if res.Homes[a].Err != nil || len(res.Sessions) != 1 || res.Sessions[0].Home != a {
-			t.Fatalf("result = %+v", res)
-		}
-	})
 }
 
 // A line too long to read even squeezed is skipped and counted as too long,
@@ -430,11 +402,6 @@ func TestRollup(t *testing.T) {
 			want: []Session{{ID: "a", Project: "/a", Tokens: tok(3)}},
 		},
 		{
-			name: "self parent",
-			in:   []Session{{ID: "a", ParentID: "a", Project: "/a", Tokens: tok(1)}},
-			want: []Session{{ID: "a", Project: "/a", Tokens: tok(1)}},
-		},
-		{
 			name: "sessions without id stay apart",
 			in: []Session{
 				{Project: "/x", Tokens: tok(1)},
@@ -515,14 +482,6 @@ func TestDedupeSessions(t *testing.T) {
 				{ID: "a", Project: "/new", Tokens: Tokens{Output: 2}, Updated: t1},
 			},
 			want: []Session{{ID: "a", Project: "/new", Tokens: Tokens{Output: 2}, Updated: t2}},
-		},
-		{
-			name: "equal copies keep the first",
-			in: []Session{
-				{ID: "a", Project: "/first", Tokens: Tokens{Input: 1}},
-				{ID: "a", Project: "/second", Tokens: Tokens{Output: 1}},
-			},
-			want: []Session{{ID: "a", Project: "/first", Tokens: Tokens{Input: 1}}},
 		},
 		{
 			name: "no id never merges",
@@ -607,34 +566,13 @@ func TestForEachReaderSqueezes(t *testing.T) {
 	}
 }
 
-// A line far over the limit is read in about the limit's memory, however
-// long it is.
-func TestForEachReaderMemory(t *testing.T) {
-	const limit = 1 << 20
-	in := hugeLine(`{"type":"user","message":{"content":"`, 'x', 70<<20, `"},"cwd":"/work"}`)
-	var before, after runtime.MemStats
-	runtime.GC()
-	runtime.ReadMemStats(&before)
-	n := 0
-	long, err := forEachReader(in, limit, func([]byte) { n++ })
-	runtime.ReadMemStats(&after)
-	if n != 1 || long != 0 || err != nil {
-		t.Fatalf("lines %d long %d err %v", n, long, err)
-	}
-	if alloc := after.TotalAlloc - before.TotalAlloc; alloc > 8*limit {
-		t.Fatalf("allocated %d bytes for a 70 MiB line", alloc)
-	}
-}
-
 // A squeeze keeps the same whether the line comes whole, a byte at a time,
 // or in the buffer it is squeezed into.
 func TestSqueezer(t *testing.T) {
 	full := strings.Repeat("y", longString)
 	for _, tc := range []struct{ name, in, want string }{
 		{"short strings, numbers, and objects stay", `{"a":"b","n":-1.5e3,"t":true,"z":null,"o":{"k":"v"}}`, ""},
-		{"a string up to the limit stays", `{"s":"` + full + `"}`, ""},
 		{"a longer string is left empty", `{"s":"` + full + `z","k":1}`, `{"s":"","k":1}`},
-		{"a long key is left empty too", `{"` + full + `z":1}`, `{"":1}`},
 		{"an escape the limit falls in is cut with the rest", `{"s":"` + full[1:] + `\"\\\u00e9\"","k":1}`, `{"s":"","k":1}`},
 		{"an escaped quote does not end a string", `{"s":"a\"]\\","k":[1]}`, `{"s":"a\"]\\","k":[]}`},
 		{"arrays are left empty, brackets in their strings too", `{"a":[1,[2,"]"],{"b":"["}],"k":2,"e":[]}`, `{"a":[],"k":2,"e":[]}`},

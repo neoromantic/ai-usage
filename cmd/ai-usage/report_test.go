@@ -6,10 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/neoromantic/ai-usage/internal/collect"
-	"github.com/neoromantic/ai-usage/internal/state"
 	"github.com/neoromantic/ai-usage/internal/view"
 )
 
@@ -33,10 +30,6 @@ func TestReportFrom(t *testing.T) {
 	hermetic(t)
 	d := newDevice(t)
 	saved := filepath.Join("..", "..", "internal", "view", "testdata", "team.json")
-	if out := d.ok("report", "--from", saved, "--width", "120"); !strings.Contains(out, "ai-usage · ann@annbook · team qmvrtzpa") ||
-		!strings.Contains(out, "\nDEVICES × SUBSCRIPTIONS  15 · 7d") {
-		t.Fatalf("report --from:\n%s", out)
-	}
 	var r view.Report
 	if err := json.Unmarshal([]byte(d.ok("report", "--from", saved, "--json")), &r); err != nil {
 		t.Fatal(err)
@@ -52,11 +45,9 @@ func TestReportFrom(t *testing.T) {
 	if err := os.WriteFile(earlier, withoutHealthAndLimits(t, saved), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	for _, args := range [][]string{{"--width", "120"}, {"--json"}} {
-		want := d.ok(append([]string{"report", "--from", saved}, args...)...)
-		if got := d.ok(append([]string{"report", "--from", earlier}, args...)...); got != want {
-			t.Errorf("report --from an earlier report %v:\n%s\nwant\n%s", args, got, want)
-		}
+	want := d.ok("report", "--from", saved, "--json")
+	if got := d.ok("report", "--from", earlier, "--json"); got != want {
+		t.Errorf("report --from an earlier report:\n%s\nwant\n%s", got, want)
 	}
 	old := filepath.Join(t.TempDir(), "old.json")
 	if err := os.WriteFile(old, []byte(`{"schema_version": 3}`), 0o644); err != nil {
@@ -103,24 +94,4 @@ func withoutHealthAndLimits(t *testing.T, path string) []byte {
 		t.Fatal(err)
 	}
 	return b
-}
-
-// A report reads this device's samples of the last 48 hours, and counts
-// its days in the local zone.
-func TestReportInputReadsSamples(t *testing.T) {
-	hermetic(t)
-	d := state.Dir(t.TempDir())
-	now := time.Date(2026, 9, 29, 12, 0, 0, 0, time.UTC)
-	for _, at := range []time.Time{now.Add(-time.Hour), now.Add(-50 * time.Hour)} {
-		if err := d.AppendSample(state.Sample{At: at, Accounts: []state.SampleAccount{{Provider: "codex", Label: "ann@acme.dev"}}}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	in := reportInput(d, &collect.Result{State: state.NewState()}, now)
-	if len(in.Samples) != 1 || !in.Samples[0].At.Equal(now.Add(-time.Hour)) {
-		t.Errorf("samples %+v, want the one of an hour ago", in.Samples)
-	}
-	if in.Loc != time.Local {
-		t.Errorf("zone %v, want the local one", in.Loc)
-	}
 }

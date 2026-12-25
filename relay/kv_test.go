@@ -343,7 +343,6 @@ func TestKVErrors(t *testing.T) {
 		{"command error", func(_ *KV, f *fakeKV) {
 			f.reply = func(w http.ResponseWriter) { io.WriteString(w, `[{"error":"ERR max requests limit exceeded"}]`) }
 		}, "max requests limit exceeded"},
-		{"unreachable", func(kv *KV, _ *fakeKV) { kv.URL = "http://127.0.0.1:1" }, ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

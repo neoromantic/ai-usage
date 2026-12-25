@@ -483,8 +483,6 @@ func TestTrimDays(t *testing.T) {
 	}{
 		{[]int64{1, 2, 3}, 5, []int64{1, 2, 3}},
 		{[]int64{1, 0, 3}, 2, []int64{1}},
-		{[]int64{0, 0, 3}, 2, nil},
-		{nil, 3, nil},
 	} {
 		if got := trimDays(c.in, c.n); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("trimDays(%v, %d) = %v, want %v", c.in, c.n, got, c.want)

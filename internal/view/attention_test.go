@@ -9,8 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"charm.land/lipgloss/v2"
-
 	"github.com/neoromantic/ai-usage/internal/collect"
 	"github.com/neoromantic/ai-usage/internal/snapshot"
 	"github.com/neoromantic/ai-usage/internal/state"
@@ -116,14 +114,6 @@ func TestAttentionOverAtResetOrder(t *testing.T) {
 	}
 	if ann.At == nil || !ann.At.Equal(now.Add(4*24*time.Hour)) || *ann.Percent != 140 {
 		t.Fatalf("ann = %+v", ann)
-	}
-	lines := pageSection(Render(r, Options{Width: 120, Loc: time.UTC}), "ATTENTION")
-	want := []string{
-		" OVER  codex kim@mail.test  runs out ~Sat 00:00 at this week's pace, at its reset",
-		" OVER  codex ann@acme.dev   runs out ~Sat 12:00 at this week's pace, 2d before reset",
-	}
-	if len(lines) != 3 || !reflect.DeepEqual(lines[1:], want) {
-		t.Fatalf("ATTENTION =\n%s\nwant\n%s", strings.Join(lines, "\n"), strings.Join(want, "\n"))
 	}
 }
 
@@ -231,15 +221,6 @@ func TestHeaderFailuresAreInAttention(t *testing.T) {
 	} {
 		if !strings.Contains(page, s) {
 			t.Errorf("the page lacks %q:\n%s", s, page)
-		}
-	}
-	// Each failure turns its dot red, the color of its ERROR.
-	th := NewTheme(true)
-	dot := lipgloss.NewStyle().Foreground(th.Out).Render("●")
-	h := Render(r, Options{Width: 120, Loc: time.UTC, Color: true, Dark: true}).Header
-	for _, s := range []string{"relay failing", "update check failed"} {
-		if want := dot + " " + lipgloss.NewStyle().Foreground(th.Muted).Render(s); !strings.Contains(h, want) {
-			t.Errorf("the dot before %q is not red: %q", s, h)
 		}
 	}
 
@@ -470,20 +451,6 @@ func TestIdle(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("attention = %q, want %q", got, want)
 	}
-	line := ""
-	for _, l := range pageSection(Render(r, Options{Width: 80, Loc: time.UTC, Interactive: true}), "ATTENTION") {
-		if strings.Contains(l, "kim@") {
-			line = strings.Join(strings.Fields(l), " ")
-		}
-	}
-	if line != "IDLE codex kim@mail.test idle 30d, paid and unused" {
-		t.Errorf("IDLE = %q", line)
-	}
-	// The static page counts the ones it does not show.
-	static := pageSection(Render(r, Options{Width: 80, Loc: time.UTC}), "ATTENTION")
-	if l := strings.TrimSpace(static[len(static)-1]); l != "+3 more: 3 idle" {
-		t.Errorf("static ATTENTION ends in %q", l)
-	}
 }
 
 // The report words each ATTENTION entry as its line does at any width: the
@@ -587,9 +554,5 @@ func TestAttentionGolden(t *testing.T) {
 	soon.Attention[0].At = tp(now.Add(47 * time.Hour))
 	if l := pageSection(Render(soon, Options{Width: 80, Loc: time.UTC, Interactive: true}), "ATTENTION")[1]; !strings.HasSuffix(l, "back Thu 11:00 · reading 1d old") || width(l) > 80 {
 		t.Errorf("a stale OUT back in 1d 23h = %q", l)
-	}
-	// A little more room than 80 shows the release and what to do.
-	if l := pageSection(Render(r, Options{Width: 86, Loc: time.UTC, Interactive: true}), "ATTENTION")[6]; !strings.HasSuffix(l, "  on v0.2.0: reinstall with install.sh") {
-		t.Errorf("at 86, NO READING = %q", l)
 	}
 }

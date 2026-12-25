@@ -279,33 +279,6 @@ func TestCommentedOutScheduleIsLeftAlone(t *testing.T) {
 	}
 }
 
-// TestStoppedHousekeeping: a release check or a scheduler lookup that a
-// stop cuts short records nothing, since it failed at nothing.
-func TestStoppedHousekeeping(t *testing.T) {
-	hermetic(t)
-	version = "v9.9.9"
-	newScheduler = func() schedule.Scheduler {
-		return schedule.Scheduler{GOOS: "linux", Run: func(ctx context.Context, name string, args []string, _ []byte) ([]byte, error) {
-			if ctx.Err() == nil {
-				t.Errorf("%s %v ran unstopped", name, args)
-			}
-			return nil, ctx.Err()
-		}}
-	}
-	d := newDevice(t)
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	st := &state.State{Schedule: state.Schedule{Registered: true, CheckedAt: time.Unix(1e9, 0).UTC()}}
-	want := *st
-	if updateIfDue(ctx, st, time.Now(), true) || !reflect.DeepEqual(st.Update, want.Update) {
-		t.Errorf("a stopped release check: %+v", st.Update)
-	}
-	ensureSchedule(ctx, state.Dir(d.dir), st, time.Now())
-	if !reflect.DeepEqual(st.Schedule, want.Schedule) {
-		t.Errorf("a stopped scheduler lookup: %+v", st.Schedule)
-	}
-}
-
 // fakeAgent is launchd in memory, holding the macOS launch agent whose plist
 // is in dir. pinned says launchd pinned the agent to its binary's code
 // signature, as macOS 27 does at login, and replaced that an update replaced

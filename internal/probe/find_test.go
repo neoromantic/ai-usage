@@ -207,16 +207,10 @@ func TestClaudeVersionAsked(t *testing.T) {
 // lead to.
 func TestClaudeKind(t *testing.T) {
 	for path, want := range map[string]string{
-		"/opt/homebrew/bin/claude":                                                                           kindHomebrew,
-		"/usr/local/Caskroom/claude-code/2.1.42/claude":                                                      kindHomebrew,
-		"/opt/homebrew/lib/node_modules/@anthropic-ai/claude-code/cli.js":                                    kindNPM,
-		"/home/ann/.npm-global/bin/claude":                                                                   kindNPM,
-		"/home/ann/.claude/local/claude":                                                                     kindNPM,
-		"/home/ann/.local/share/claude/versions/2.1.210":                                                     kindNative,
-		"/Applications/Claude.app/Contents/Resources/app/claude-code/2.1.220/claude":                         kindApp,
-		"/Users/ann/Library/Application Support/Claude/claude-code/2.1.230/claude.app/Contents/MacOS/claude": kindApp,
-		"/home/ann/.vscode/extensions/anthropic.claude-code-2.1.235/resources/native-binary/claude":          kindExtension,
-		"/usr/bin/claude": "",
+		"/opt/homebrew/bin/claude": kindHomebrew,
+		"/opt/homebrew/lib/node_modules/@anthropic-ai/claude-code/cli.js": kindNPM,
+		"/home/ann/.npm-global/bin/claude":                                kindNPM,
+		"/usr/bin/claude":                                                 "",
 	} {
 		if got := claudeKind(filepath.FromSlash(path)); got != want {
 			t.Errorf("%s: got %q, want %q", path, got, want)

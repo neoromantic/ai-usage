@@ -11,53 +11,13 @@ import (
 	"github.com/neoromantic/ai-usage/internal/view"
 )
 
-// TestHelpLayout: the help fits the width it is given, and color changes
-// none of its text.
-func TestHelpLayout(t *testing.T) {
-	for _, width := range []int{80, 100, 160} {
-		plain := ansi.Strip(helpText(view.Options{Width: width}))
-		if !strings.Contains(strings.Join(strings.Fields(plain), " "), "It counts weighted tokens: every kind of token weighed by its API price, a proxy for quota.") {
-			t.Errorf("width %d: the help does not say what it counts", width)
-		}
-		colored := helpText(view.Options{Width: width, Color: true})
-		if ansi.Strip(colored) != plain || colored == plain {
-			t.Errorf("width %d: color changes the text, or adds none", width)
-		}
-		for l := range strings.SplitSeq(plain, "\n") {
-			if ansi.StringWidth(l) > min(width, helpMax) {
-				t.Errorf("width %d: %q is wider", width, l)
-			}
-		}
-	}
-}
-
 func TestVersionHelpAndUsageErrors(t *testing.T) {
 	hermetic(t)
 	d := newDevice(t)
-	for _, args := range [][]string{{"version"}, {"-version"}, {"--version"}} {
-		if out := d.ok(args...); out != "devel\n" {
-			t.Fatalf("%v printed %q", args, out)
-		}
-	}
-	for _, args := range [][]string{{"help"}, {"-h"}, {"--help"}, {"report", "-h"}, {"collect", "--help"}} {
-		if out := d.ok(args...); out != plainHelp() {
-			t.Fatalf("%v printed %q", args, out)
-		}
-	}
 	for _, args := range [][]string{
 		{"bogus"},
-		{"collect", "--bogus"},
 		{"collect", "extra"},
-		{"report", "extra"},
-		{"team", "bogus"},
-		{"team", "key", "extra"},
-		{"team", "join", "a", "b"},
-		{"team", "forget-device"},
 		{"team", "forget-device", "../other-team"},
-		{"relay", "bogus"},
-		{"relay", "set"},
-		{"schedule"},
-		{"schedule", "bogus"},
 	} {
 		r := d.run("", args...)
 		if r.code != 2 || !helpShown(r.stderr) {

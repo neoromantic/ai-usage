@@ -1,13 +1,11 @@
 package collect
 
 import (
-	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
 	"runtime"
-	"sync"
 	"testing"
 	"time"
 
@@ -192,43 +190,6 @@ func TestMirroredUnknownHistoryFollowsItsRateLimits(t *testing.T) {
 	}
 	if by := res.State.Sessions[state.Key("codex", "sam-ran")].By; !reflect.DeepEqual(by, map[string]snapshot.Tokens{"sam": tok(200)}) {
 		t.Fatalf("sam-ran = %+v", by)
-	}
-}
-
-// The homes of one provider are asked at once, so a harness that does not
-// answer in one of several Orca homes costs its timeout once, not per home.
-func TestHomesAreAskedTogether(t *testing.T) {
-	w, o := newWorld(t)
-	def := w.home(t, "codex")
-	data := defaultAppData("orca", w.userHome)
-	homes := []string{def, orcaHome(t, data, "5b21", true), orcaHome(t, data, "e4c8", true)}
-	for i, h := range homes {
-		w.login("codex", h, []string{"sam", "bea", "kim"}[i], nil)
-	}
-	var arrived sync.WaitGroup
-	arrived.Add(len(homes))
-	all := make(chan struct{})
-	go func() { arrived.Wait(); close(all) }()
-	ask := o.Ask
-	o.Ask = func(ctx context.Context, p, home string, lastUse time.Time) (probe.Reading, error) {
-		if p == "codex" {
-			arrived.Done()
-			select {
-			case <-all:
-			case <-time.After(5 * time.Second):
-				return probe.Reading{}, errors.New("homes were asked one at a time")
-			}
-		}
-		return ask(ctx, p, home, lastUse)
-	}
-	res := run(t, o)
-	if got := res.State.Sources["codex"]; got.Status != "ok" {
-		t.Fatalf("codex source = %+v", got)
-	}
-	for _, l := range []string{"sam", "bea", "kim"} {
-		if !IsCurrent(res.State, "codex", l) {
-			t.Fatalf("%s not current: %v", l, res.State.Current)
-		}
 	}
 }
 

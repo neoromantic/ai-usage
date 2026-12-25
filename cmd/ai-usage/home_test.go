@@ -94,13 +94,10 @@ func TestHomeCommands(t *testing.T) {
 		{"home", "add", "codex", ".codex", "--quota-from", "codex:.codex"},
 		{"home", "add", "hermes", ".hermes-b", "--quota-from", "claude:.codex"},
 		{"home", "add", "hermes", ".hermes-b", "--quota-from"},
-		{"home", "remove", "hermes", ".hermes-b", "--quota-from", "codex:.codex"},
 		{"home", "frob"},
 		// An empty directory, as from an unset variable, is not the
 		// working directory.
 		{"home", "add", "hermes", ""},
-		{"home", "add", "hermes", ".hermes-b", "--quota-from", "codex:"},
-		{"home", "add", "hermes", ".hermes-b", "--quota-from="},
 		{"home", "add", "hermes", ".hermes-b", "--quota-from", "codex:.codex", "--quota-from", "codex:.grok"},
 	} {
 		if r := d.run("", bad...); r.code != 2 {

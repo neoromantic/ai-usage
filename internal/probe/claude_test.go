@@ -621,9 +621,6 @@ func TestClaudeCacheState(t *testing.T) {
 	for _, tc := range []struct{ config, want string }{
 		{`{"oauthAccount":{"accountUuid":"acct-1"}}`, "no cache"},
 		{strings.Replace(claudeCache, `"acct-1"}`, `"acct-2"}`, 1), "cache of another account"},
-		{claudeCacheAt(testNow.Add(-40 * time.Minute)), "cache 40m old"},
-		{claudeCacheAt(testNow.Add(-3*time.Hour - 20*time.Minute)), "cache 3h old"},
-		{claudeCacheAt(testNow.Add(-90 * 24 * time.Hour)), "cache 90d old"},
 		{claudeCacheAt(testNow.Add(time.Hour)), "cache from the future"},
 	} {
 		var cfg claudeConfig

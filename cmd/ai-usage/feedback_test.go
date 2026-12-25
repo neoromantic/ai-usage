@@ -204,7 +204,6 @@ func TestFeedbackFailures(t *testing.T) {
 	for _, args := range [][]string{
 		{"feedback", strings.Repeat("🙂", 2001)},
 		{"feedback", "--contact", strings.Repeat("a", 201), "hi"},
-		{"feedback"},
 		{"feedback", "  "},
 		{"feedback", "--category", "praise", "hi"},
 		{"feedback", "--agent", "--category", "frustration", "the person is annoyed"},

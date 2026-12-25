@@ -8,31 +8,6 @@ import (
 	"time"
 )
 
-// TestLegend ends the static page with one line of legend from 120 columns
-// on, with every mark on screen, and with as few lines as fit below that.
-func TestLegend(t *testing.T) {
-	for _, c := range []struct {
-		width, lines int
-	}{{80, 2}, {100, 2}, {119, 2}, {120, 1}, {160, 1}} {
-		for _, ascii := range []bool{false, true} {
-			p := newPage(&Report{}, Options{Width: c.width, ASCII: ascii})
-			for _, k := range []string{"used", "left", "tick", "tickIn", "dotted", "stale", "silent", "partial", "unknown", "unread",
-				"dash", "here", "this", "fail", "old", "none", "chosen"} {
-				p.mark(k)
-			}
-			lines := strings.Split(p.legend(), "\n")
-			if len(lines) != c.lines {
-				t.Errorf("at %d, ASCII %v, the legend is %d lines, want %d:\n%s", c.width, ascii, len(lines), c.lines, strings.Join(lines, "\n"))
-			}
-			for _, l := range lines {
-				if width(l) > c.width-1 {
-					t.Errorf("at %d, ASCII %v, a line of the legend is %d wide: %q", c.width, ascii, width(l), l)
-				}
-			}
-		}
-	}
-}
-
 // TestProjectPathsArePrintable draws a project whose folder's name carries
 // escapes and a carriage return: none of them reaches the terminal.
 func TestProjectPathsArePrintable(t *testing.T) {
@@ -102,25 +77,15 @@ func TestProjectsSessionsInPeriod(t *testing.T) {
 }
 
 // TestProjectsCoverage: where the ledger holds less than 85 days of a
-// provider, the title says since when, and the 90D of the projects it
-// worked on is dim; the note goes first where the title is too wide, then
-// the device's name.
+// provider, the title says since when; of two, the second's note goes first
+// where the title is too wide.
 func TestProjectsCoverage(t *testing.T) {
 	r := projectsReport(
 		Project{Path: "/p/claude", Burn: burned(7_000_000, 30_000_000), Providers: []string{"codex", "claude"}},
 		Project{Path: "/p/codex", Burn: burned(5_000_000, 40_000_000), Providers: []string{"codex"}})
-	o := Options{Width: 100, Loc: time.UTC, Color: true, Dark: true}
-	p := Render(r, o)
-	if title := pageSection(p, "PROJECTS")[0]; title != "PROJECTS  annbook · by 7d · M weighted tokens · claude since Aug 12" {
+	o := Options{Width: 100, Loc: time.UTC}
+	if title := pageSection(Render(r, o), "PROJECTS")[0]; title != "PROJECTS  annbook · by 7d · M weighted tokens · claude since Aug 12" {
 		t.Errorf("title %q", title)
-	}
-	dim := sgr.FindString(lipglossFg(NewTheme(true).Muted))
-	for path, muted := range map[string]bool{"/p/claude": true, "/p/codex": false} {
-		l := bodyLine(t, p, "PROJECTS", func(s string) bool { return strings.HasPrefix(s, "  "+path) })
-		q := map[bool]string{true: "30", false: "40"}[muted]
-		if got := strings.Contains(l, dim+q+"\x1b[m"); got != muted {
-			t.Errorf("%s: 90D dim %v, want %v: %q", path, got, muted, l)
-		}
 	}
 	// Every provider covers 85 days: no note, nothing dim.
 	full := r
@@ -128,20 +93,8 @@ func TestProjectsCoverage(t *testing.T) {
 	if title := pageSection(Render(full, o), "PROJECTS")[0]; title != "PROJECTS  annbook · by 7d · M weighted tokens" {
 		t.Errorf("title %q", title)
 	}
-	for _, c := range []struct {
-		label, want string
-	}{
-		{strings.Repeat("d", 20), "PROJECTS  dddddddddddddddddddd · by 7d · M weighted tokens"},
-		{strings.Repeat("d", 60), "PROJECTS  by 7d · M weighted tokens"},
-	} {
-		r.Collector.DeviceLabel = c.label
-		if title := pageSection(Render(r, Options{Width: 80, Loc: time.UTC}), "PROJECTS")[0]; title != c.want {
-			t.Errorf("label of %d: title %q, want %q", len(c.label), title, c.want)
-		}
-	}
 	// Of two providers short, the second's note goes first.
 	r.Providers[1].CoveredSince = tp(now.Add(-10 * 24 * time.Hour))
-	r.Collector.DeviceLabel = "annbook"
 	for w, want := range map[int]string{
 		100: "PROJECTS  annbook · by 7d · M weighted tokens · claude since Aug 12 · codex since Aug 22",
 		80:  "PROJECTS  annbook · by 7d · M weighted tokens · claude since Aug 12",

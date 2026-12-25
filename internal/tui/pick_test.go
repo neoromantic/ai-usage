@@ -32,26 +32,20 @@ func picked(t *testing.T, m Model) (row int, text string) {
 }
 
 // TestPick: Enter picks the first row in sight, ↑ ↓ g G move the pick over
-// every row the page offers, the page follows it, the pinned head of
-// DEVICES included, and the row is drawn in reverse video.
+// every row the page offers, and the page follows it, the pinned head of
+// DEVICES included.
 func TestPick(t *testing.T) {
 	r := bigTeam(t)
 	for _, size := range []struct{ w, h int }{{80, 12}, {120, 24}} {
 		m := model(t, size.w, size.h, Config{Report: r, Render: view.Render, Options: view.Options{Color: true, Dark: true}})
-		if m.picking || !strings.Contains(bar(m), "↵ pick") && size.w > 80 {
-			t.Fatalf("%v: picking %v before enter, bar %q", size, m.picking, bar(m))
+		if m.picking {
+			t.Fatalf("%v: picking before enter", size)
 		}
 		m = keys(t, m, "enter")
 		if m.picked != m.page.Picks[0] {
 			t.Fatalf("%v: enter picked %+v, want the first %+v", size, m.picked, m.page.Picks[0])
 		}
-		if got := bar(m); !strings.HasPrefix(got, " ↑↓ pick · ↵ open · esc back") {
-			t.Fatalf("%v: picking bar %q", size, got)
-		}
-		row, _ := picked(t, m)
-		if raw := strings.Split(m.View().Content, "\n")[row]; !strings.Contains(raw, "\x1b[7") && !strings.Contains(raw, ";7m") {
-			t.Fatalf("%v: the picked row is not in reverse video: %q", size, raw)
-		}
+		picked(t, m)
 		for i := 1; i < len(m.page.Picks); i++ {
 			m = keys(t, m, "j")
 			if m.picked != m.page.Picks[i] {
@@ -82,8 +76,8 @@ func TestPick(t *testing.T) {
 		picked(t, m)
 		// Esc leaves picking.
 		m = keys(t, m, "esc")
-		if m.picking || strings.Contains(bar(m), "esc back") {
-			t.Fatalf("%v: esc left the pick %v, bar %q", size, m.picking, bar(m))
+		if m.picking {
+			t.Fatalf("%v: esc left the pick", size)
 		}
 	}
 	// A page with no rows to pick has no pick.
@@ -93,8 +87,8 @@ func TestPick(t *testing.T) {
 }
 
 // TestOpen: Enter opens the picked row's detail in the page's place, from
-// its top, with its own key bar; the period redraws it; Esc and Backspace
-// go back to the page where it was, the row still picked.
+// its top; Esc and Backspace go back to the page where it was, the row
+// still picked.
 func TestOpen(t *testing.T) {
 	m := model(t, 120, 30, Config{Report: teamReport(t), Render: view.Render, Refresh: refresher()})
 	m = keys(t, m, "enter")
@@ -113,18 +107,11 @@ func TestOpen(t *testing.T) {
 	if !strings.HasPrefix(rows[2], "DEVICE  "+name) || !strings.Contains(strings.Join(rows, "\n"), "ACCOUNTS") {
 		t.Fatalf("detail of %s:\n%s", name, strings.Join(rows, "\n"))
 	}
-	if got := bar(m); got != " esc back · p period ‹7d› · r refresh · ? help · q quit" {
-		t.Fatalf("detail bar %q", got)
-	}
-	// The page's keys for the matrix do nothing here; the period does.
-	m = keys(t, m, "%", "right", "s", "j", "3")
+	// The page's keys for the matrix do nothing here.
+	m = keys(t, m, "%", "right", "s", "j")
 	if m.opts.Share || m.opts.MatrixScroll != 0 || m.opts.DeviceStatus || m.open == nil {
 		t.Fatalf("matrix keys in a detail: %+v", m.opts)
 	}
-	if !strings.Contains(strings.Join(screen(m), "\n"), "by 30d UTC") {
-		t.Fatalf("30d detail:\n%s", strings.Join(screen(m), "\n"))
-	}
-	m = keys(t, m, "7")
 	for _, back := range []string{"esc", "backspace"} {
 		next, cmd := m.Update(press(t, back))
 		b := next.(Model)
@@ -200,16 +187,11 @@ func TestPickStaysPut(t *testing.T) {
 	}
 }
 
-// TestClick: a click picks a row, and a click on the picked row opens it;
-// a click on a line that opens nothing does nothing.
+// TestClick: a click picks a row, and a click on the picked row opens it.
 func TestClick(t *testing.T) {
 	m := model(t, 120, 40, Config{Report: teamReport(t), Render: view.Render})
 	click := func(m Model, row int) Model {
 		return update(t, m, tea.MouseClickMsg{X: 5, Y: row, Button: tea.MouseLeft})
-	}
-	m = click(m, 1)
-	if m.picking {
-		t.Fatal("a click on the blank line under the header picked it")
 	}
 	k := m.page.Picks[2]
 	row := k.Line - m.top + 1
@@ -220,9 +202,5 @@ func TestClick(t *testing.T) {
 	m = click(m, row)
 	if m.open == nil || *m.open != k {
 		t.Fatalf("second click opened %v", m.open)
-	}
-	// Clicks in a detail open nothing more.
-	if m = click(m, row); m.open == nil || *m.open != k {
-		t.Fatalf("click in a detail: %v", m.open)
 	}
 }

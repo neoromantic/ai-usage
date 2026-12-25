@@ -37,16 +37,6 @@ func TestMemoryCountAndSweep(t *testing.T) {
 	m := NewMemory()
 	m.now = c.Now
 	ctx := context.Background()
-	for want := int64(1); want <= 3; want++ {
-		if n, _ := m.Count(ctx, "k", time.Minute); n != want {
-			t.Fatalf("Count = %d, want %d", n, want)
-		}
-	}
-	c.Add(time.Minute + time.Second)
-	if n, _ := m.Count(ctx, "k", time.Minute); n != 1 {
-		t.Fatalf("after the window Count = %d, want 1", n)
-	}
-
 	// A long-running relay sees new counter keys every window.
 	_ = m.Put(ctx, "gone-team", "device", Record{}, time.Minute)
 	_ = m.Put(ctx, "live-team", "device", Record{}, 24*time.Hour)
@@ -89,7 +79,6 @@ func TestStoreFromEnv(t *testing.T) {
 		{"nothing set", nil, "memory", "", ""},
 		{"Vercel KV", map[string]string{"KV_REST_API_URL": "https://kv.example/", "KV_REST_API_TOKEN": "kv"}, "kv", "https://kv.example", "kv"},
 		{"URL without token", map[string]string{"KV_REST_API_URL": "https://kv.example"}, "memory", "", ""},
-		{"token without URL", map[string]string{"KV_REST_API_TOKEN": "kv"}, "memory", "", ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

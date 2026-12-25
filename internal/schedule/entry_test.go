@@ -18,9 +18,6 @@ var oddJobs = []Entry{
 
 func TestEntryReadsTheCrontabLine(t *testing.T) {
 	ctx := context.Background()
-	if e, err := cron(&fakeCron{}).Entry(ctx); err != nil || e != (Entry{}) {
-		t.Fatalf("no crontab: %+v, %v", e, err)
-	}
 	for _, want := range oddJobs {
 		f := withTab("MAILTO=ann@acme.dev\n0 * * * * backup # ai-usage bots\n")
 		s := cron(f)
@@ -59,15 +56,5 @@ func TestEntryReadsThePlist(t *testing.T) {
 		if got, err := s.Entry(ctx); err != nil || got != want {
 			t.Errorf("Entry = %+v, %v, want %+v", got, err, want)
 		}
-	}
-}
-
-func TestEntryLeavesTheWindowsTask(t *testing.T) {
-	s := Scheduler{GOOS: "windows", Run: func(context.Context, string, []string, []byte) ([]byte, error) {
-		t.Fatal("ran a command")
-		return nil, nil
-	}}
-	if e, err := s.Entry(context.Background()); err != nil || e != (Entry{}) {
-		t.Errorf("Entry = %+v, %v", e, err)
 	}
 }

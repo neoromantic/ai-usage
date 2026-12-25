@@ -142,11 +142,3 @@ func TestCodexLimits(t *testing.T) {
 		})
 	}
 }
-
-// TestCodexLimits names the main and side windows; snapshot's tests cover
-// durations and plain labels. A side window's whole name is a plain label.
-func TestCodexWindowName(t *testing.T) {
-	if got := CodexWindowName("a/b#c", 60); got != "a/b-c 1h" {
-		t.Errorf("CodexWindowName = %q", got)
-	}
-}

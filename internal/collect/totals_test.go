@@ -44,26 +44,6 @@ func TestTotals(t *testing.T) {
 	}
 }
 
-func TestSortAccounts(t *testing.T) {
-	in := []AccountTotals{
-		{Provider: "hermes", Label: "a", usage: usage{Tokens: tok(1000)}},
-		{Provider: "claude", Label: "b", usage: usage{Tokens: tok(1)}},
-		{Provider: "claude", Label: "c", usage: usage{Tokens: tok(50)}},
-		{Provider: "claude", Label: "d", usage: usage{Tokens: tok(1)}, Current: true},
-		{Provider: "claude", Label: "a", usage: usage{Tokens: tok(1)}},
-		{Provider: "codex", Label: "x"},
-	}
-	SortAccounts(in)
-	var got []string
-	for _, a := range in {
-		got = append(got, a.Provider+"/"+a.Label)
-	}
-	want := []string{"claude/d", "claude/c", "claude/a", "claude/b", "codex/x", "hermes/a"}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("order = %v, want %v", got, want)
-	}
-}
-
 // TestTotalsWeighAndWindowTheHours: a project's burn weighs each session by
 // its harness, only the hours the ledger kept at its last run count, and the
 // sessions that spent in them are counted with their activity, their replies

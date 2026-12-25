@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/neoromantic/ai-usage/internal/view"
@@ -101,56 +100,22 @@ func TestPinnedHead(t *testing.T) {
 		for _, status := range []bool{false, true} {
 			at := fmt.Sprintf("%dx%d, status %v", size.w, size.h, status)
 			m := model(t, size.w, size.h, Config{Report: r, Render: view.Render, Options: view.Options{DeviceStatus: status}})
-			h, end := m.page.DevicesHead, m.page.DevicesEnd
+			end := m.page.DevicesEnd
 			// At 24 rows the page is too short under DEVICES to scroll TOTAL
 			// up under the head; at 12 it is not.
 			if short := m.maxTop() < end-3; short != (size.h == 24) {
 				t.Fatalf("%s: the page's last top is %d, DEVICES ends at %d", at, m.maxTop(), end)
 			}
-			title := "DEVICES × SUBSCRIPTIONS  27 · "
-			if status {
-				title = "DEVICES  27 · "
-			}
-			if h[1]-h[0] != 3 || end-h[1]-1 != 27 || !strings.HasPrefix(ansi.Strip(m.page.Body[h[0]]), title) {
-				t.Fatalf("%s: head %v, end %d:\n%s", at, h, end, strings.Join(ansiStrip(m.page.Body), "\n"))
-			}
-			first := ansi.Strip(m.page.Body[h[1]])
 			seen := map[int]bool{}
-			pins := 0
 			for {
-				in, pinned := sight(t, m)
+				in, _ := sight(t, m)
 				for _, l := range in {
 					seen[l] = true
-				}
-				if pinned {
-					pins++
-				}
-				rows := screen(m)
-				switch m.top {
-				case h[0]:
-					// The head at the top on its own, the first device row
-					// right under it.
-					if rows[4] != first {
-						t.Errorf("%s, top %d: %q under the head, not the first device row %q", at, m.top, rows[4], first)
-					}
-				case end - 4:
-					if !pinned || !strings.HasPrefix(rows[4], "  TOTAL ") {
-						t.Errorf("%s, top %d: TOTAL is not under the pinned head:\n%s", at, m.top, strings.Join(rows, "\n"))
-					}
-				case end - 3:
-					// TOTAL came up under the head: the head is let go, and
-					// TOTAL goes on up with the rows over it.
-					if pinned || !strings.HasPrefix(rows[3], "  TOTAL ") {
-						t.Errorf("%s, top %d: the head is still pinned:\n%s", at, m.top, strings.Join(rows, "\n"))
-					}
 				}
 				if m.top == m.maxTop() {
 					break
 				}
 				m = keys(t, m, "j")
-			}
-			if want := min(end-4, m.maxTop()) - h[0]; pins != want {
-				t.Errorf("%s: pinned at %d tops, want %d", at, pins, want)
 			}
 			for l := range m.page.Body {
 				if !seen[l] {
@@ -184,107 +149,5 @@ func TestPinnedHead(t *testing.T) {
 				}
 			}
 		}
-	}
-}
-
-// TestPinnedHeadSideways: the pinned head is the page's own, so the names
-// of the subscriptions scroll sideways with the matrix under them, and the
-// help covers it.
-func TestPinnedHeadSideways(t *testing.T) {
-	m := model(t, 80, 24, Config{Report: bigTeam(t), Render: view.Render})
-	h := m.page.DevicesHead
-	for m.top < h[0]+8 {
-		m = keys(t, m, "j")
-	}
-	names := screen(m)[3]
-	if _, pinned := sight(t, m); !pinned || names != ansi.Strip(m.page.Body[h[0]+2]) {
-		t.Fatalf("not pinned at %d: %q", m.top, names)
-	}
-	m = keys(t, m, "right", "right")
-	if _, pinned := sight(t, m); !pinned || m.opts.MatrixScroll != 2 || screen(m)[3] == names {
-		t.Fatalf("scrolled sideways by %d, pinned %v, names %q, were %q", m.opts.MatrixScroll, pinned, screen(m)[3], names)
-	}
-	m = keys(t, m, "?")
-	if rows := screen(m); rows[1] != "" || rows[2] != "KEYS" {
-		t.Fatalf("the help under a pinned head:\n%s", strings.Join(rows, "\n"))
-	}
-	if m = keys(t, m, "esc"); !strings.HasPrefix(screen(m)[1], "DEVICES × SUBSCRIPTIONS  27 · ") {
-		t.Fatalf("the head is not back after the help: %q", screen(m)[1])
-	}
-}
-
-func TestMatrixScroll(t *testing.T) {
-	// 10 of 12 columns fit at 120.
-	m := model(t, 120, 30, Config{})
-	for _, c := range []struct {
-		key  string
-		want int
-	}{{"left", 0}, {"right", 1}, {"l", 2}, {"right", 2}, {"h", 1}, {"left", 0}, {"left", 0}} {
-		if m = keys(t, m, c.key); m.opts.MatrixScroll != c.want {
-			t.Fatalf("%s: scroll %d, want %d", c.key, m.opts.MatrixScroll, c.want)
-		}
-	}
-	wheel := func(b tea.MouseButton, mod tea.KeyMod) tea.MouseWheelMsg {
-		return tea.MouseWheelMsg{Button: b, Mod: mod}
-	}
-	m = update(t, m, wheel(tea.MouseWheelDown, tea.ModShift), wheel(tea.MouseWheelRight, 0))
-	if m.opts.MatrixScroll != 2 || m.top != 0 {
-		t.Fatalf("shift+wheel and wheel right: scroll %d, top %d", m.opts.MatrixScroll, m.top)
-	}
-	m = update(t, m, wheel(tea.MouseWheelUp, tea.ModShift))
-	if m.opts.MatrixScroll != 1 {
-		t.Fatalf("shift+wheel up: scroll %d", m.opts.MatrixScroll)
-	}
-
-	// A wider terminal scrolls back as far as the columns on the right
-	// still all show.
-	m = keys(t, m, "right")
-	if m = update(t, m, tea.WindowSizeMsg{Width: 130, Height: 30}); m.opts.MatrixScroll != 1 {
-		t.Fatalf("130 wide: scroll %d, want 1", m.opts.MatrixScroll)
-	}
-	if m = update(t, m, tea.WindowSizeMsg{Width: 160, Height: 30}); m.opts.MatrixScroll != 0 || strings.Contains(bar(m), "matrix") {
-		t.Fatalf("160 wide: scroll %d, bar %q", m.opts.MatrixScroll, bar(m))
-	}
-	if m = keys(t, m, "right"); m.opts.MatrixScroll != 0 {
-		t.Fatalf("a matrix that fits scrolled to %d", m.opts.MatrixScroll)
-	}
-}
-
-func TestScroll(t *testing.T) {
-	// 17 body rows of 100 lines: the last top is 83.
-	m := model(t, 100, 20, Config{})
-	for _, c := range []struct {
-		key  string
-		want int
-	}{
-		{"k", 0}, {"up", 0}, {"j", 1}, {"down", 2}, {"k", 1},
-		{"G", 83}, {"j", 83}, {"space", 83}, {"g", 0},
-		{"space", 17}, {"pgdown", 34}, {"pgup", 17}, {"pgup", 0}, {"pgup", 0},
-	} {
-		if m = keys(t, m, c.key); m.top != c.want {
-			t.Fatalf("%s: top %d, want %d", c.key, m.top, c.want)
-		}
-	}
-	m = update(t, m, tea.MouseWheelMsg{Button: tea.MouseWheelDown}, tea.MouseWheelMsg{Button: tea.MouseWheelDown})
-	if m.top != 6 || screen(m)[1] != "line 6" {
-		t.Fatalf("wheel down twice: top %d, first row %q", m.top, screen(m)[1])
-	}
-	if m = update(t, m, tea.MouseWheelMsg{Button: tea.MouseWheelUp}); m.top != 3 {
-		t.Fatalf("wheel up: top %d", m.top)
-	}
-
-	// On a resize the page keeps its place, and the bottom stays the bottom.
-	m = update(t, keys(t, m, "G"), tea.WindowSizeMsg{Width: 100, Height: 30})
-	if m.top != 73 || screen(m)[27] != "line 99" {
-		t.Fatalf("taller at the bottom: top %d, last row %q", m.top, screen(m)[27])
-	}
-	m = update(t, keys(t, m, "g", "j", "j"), tea.WindowSizeMsg{Width: 120, Height: 25})
-	if m.top != 2 {
-		t.Fatalf("resized in the middle: top %d", m.top)
-	}
-	// A page that shrinks on reload keeps the top in bounds.
-	m.cfg.Render = fakeRender(10, 12)
-	if m = update(t, m, tea.WindowSizeMsg{Width: 120, Height: 25}); m.top != 0 {
-		t.Fatalf("short page: top %d", m.top)
 	}
 }

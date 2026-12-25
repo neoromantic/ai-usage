@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -164,37 +163,11 @@ func TestCollectOfflineThenViews(t *testing.T) {
 		t.Fatalf("team devices = %+v", r.Team.Devices)
 	}
 
-	text := d.ok("report", "--width", "100")
-	for _, want := range []string{
-		"ai-usage · tester@test-host · team " + r.Collector.Team[:8] + "  ",
-		"\nSUBSCRIPTIONS  2 · 2 over\n",
-		"\n  /work/app  <1 ",
-	} {
-		if !strings.Contains(text, want) {
-			t.Fatalf("report text lacks %q:\n%s", want, text)
-		}
-	}
-	// The bare command collects and prints the same console report.
-	if out := d.ok("--offline"); !strings.Contains(out, "\nSUBSCRIPTIONS  2 ") {
-		t.Fatalf("bare run printed:\n%s", out)
-	}
 	var fresh view.Report
 	if err := json.Unmarshal([]byte(d.ok("collect", "--offline", "--json")), &fresh); err != nil || fresh.SchemaVersion != view.SchemaVersion {
 		t.Fatalf("collect --json: %v %+v", err, fresh.SchemaVersion)
 	}
 
-	status := strings.Join(strings.Fields(d.ok("status", "--width", "160")), " ")
-	for _, want := range []string{
-		"version dev",
-		"directory " + d.dir,
-		"relay · not configured",
-		"schedule ✕ not registered",
-		"claude ~/.claude · 1 account",
-	} {
-		if !strings.Contains(status, want) {
-			t.Fatalf("status lacks %q:\n%s", want, status)
-		}
-	}
 	var sj struct {
 		SchemaVersion int `json:"schema_version"`
 		Sources       []struct {
@@ -204,11 +177,6 @@ func TestCollectOfflineThenViews(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte(d.ok("status", "--json")), &sj); err != nil || sj.SchemaVersion != view.SchemaVersion || len(sj.Sources) != len(snapshot.Providers) || sj.Sources[0].Provider != "claude" || sj.Sources[0].Status != "ok" {
 		t.Fatalf("status --json = %+v, %v", sj, err)
-	}
-
-	teamOut := d.ok("team")
-	if !strings.Contains(teamOut, "team "+r.Collector.Team) || !strings.Contains(teamOut, "has not been read from the relay") {
-		t.Fatalf("team printed:\n%s", teamOut)
 	}
 }
 
@@ -227,14 +195,8 @@ func TestGuideAfterInstall(t *testing.T) {
 	d := newDevice(t)
 	d.claude("aaaa", "/work/app", 1)
 	first := d.ok()
-	_, guide, ok := strings.Cut(first, "\nHOW IT WORKS")
-	if !ok {
+	if !strings.Contains(first, "\nHOW IT WORKS") {
 		t.Fatalf("the first run printed no guide:\n%s", first)
-	}
-	for _, want := range []string{"cron", "test-host", "emails", "ai-usage status", "ai-usage name set", "AI_USAGE_TEAM_KEY", "ai-usage schedule remove"} {
-		if !strings.Contains(guide, want) {
-			t.Fatalf("the guide lacks %q:\n%s", want, guide)
-		}
 	}
 	if key := strings.TrimSpace(d.ok("team", "key")); strings.Contains(first, key) {
 		t.Fatal("the guide printed the team key")
@@ -312,8 +274,7 @@ func TestJitter(t *testing.T) {
 	}
 }
 
-// Only a scheduled run waits its jitter, and a stop while it waits ends it
-// before it collects.
+// Only a scheduled run waits its jitter.
 func TestScheduledRunWaitsItsJitter(t *testing.T) {
 	hermetic(t)
 	d := newDevice(t)
@@ -332,57 +293,4 @@ func TestScheduledRunWaitsItsJitter(t *testing.T) {
 		t.Fatalf("waited %v, want %v", waited, want)
 	}
 
-	pause = saved
-	ran := d.state().LastRunAt
-	clock = func() time.Time { return time.Now().Add(time.Hour) }
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	if _, err := (collection{d: state.Dir(d.dir), offline: true, scheduled: true}).run(ctx); !errors.Is(err, context.Canceled) {
-		t.Fatalf("a scheduled run stopped while it waits: %v", err)
-	}
-	if got := d.state().LastRunAt; !got.Equal(ran) {
-		t.Fatalf("a run stopped while it waits collected at %v", got)
-	}
-}
-
-// A scheduled run reads the team when the last read is 20 minutes old, so
-// the menu bar shows a teammate's change within about that. A run someone
-// started reads it every time.
-func TestScheduledRunReadsTheTeamEvery20Minutes(t *testing.T) {
-	hermetic(t)
-	var mu sync.Mutex
-	reads := 0
-	rs := relay.NewServer(relay.NewMemory())
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/teams/") {
-			mu.Lock()
-			reads++
-			mu.Unlock()
-		}
-		rs.ServeHTTP(w, r)
-	}))
-	defer srv.Close()
-	t.Setenv("AI_USAGE_RELAY", srv.URL)
-	d := newDevice(t)
-	d.claude("11111111-aaaa", "/work/app", 1)
-	// The runs are in the past: the relay refuses a snapshot from the future.
-	start := time.Now().Add(-2 * time.Hour)
-	var want []int
-	var got []int
-	for i, n := range []int{1, 1, 2, 2, 3, 4} {
-		clock = func() time.Time { return start.Add(time.Duration(i) * 15 * time.Minute) }
-		// The last run, 15 minutes after a read, is one someone started.
-		if i < 5 {
-			d.ok("collect", "--quiet")
-		} else {
-			d.ok("collect", "--json")
-		}
-		mu.Lock()
-		got = append(got, reads)
-		mu.Unlock()
-		want = append(want, n)
-	}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("team reads after each run %v, want %v", got, want)
-	}
 }

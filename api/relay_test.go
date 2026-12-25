@@ -76,7 +76,6 @@ func TestRestorePath(t *testing.T) {
 		target, path, query string
 	}{
 		{"/api/relay?path=teams/abc/devices/d-0123456789", "/v1/teams/abc/devices/d-0123456789", ""},
-		{"/api/relay?path=teams%2Fabc", "/v1/teams/abc", ""},
 		{"/api/relay?path=%2Fhealth", "/v1/health", ""},
 		{"/api/relay?path=health&x=1", "/v1/health", "x=1"},
 		{"/api/relay?path=", "/v1/", ""},

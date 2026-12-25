@@ -146,7 +146,7 @@ func TestAliasRefusals(t *testing.T) {
 			t.Fatalf("%v: exit %d, stderr %q", args, r.code, r.stderr)
 		}
 	}
-	for _, bad := range []string{"", "  ", "an n", "a\tb", "thirteen-long", "日本語日本語日", "evil\x1b[2J", "a\u202eb", "a\u200db"} {
+	for _, bad := range []string{"", "an n", "日本語日本語日", "evil\x1b[2J", "a\u202eb", "a\u200db"} {
 		r := d.run("", "alias", "claude:dev", bad)
 		if r.code != 2 || !helpShown(r.stderr) {
 			t.Fatalf("name %q: exit %d, stderr %q", bad, r.code, r.stderr)

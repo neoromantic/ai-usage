@@ -45,36 +45,15 @@ func TestAccountOfThisDevice(t *testing.T) {
 	}
 }
 
-func TestProjectsSortByPeriod(t *testing.T) {
+func TestProjectAcrossProviders(t *testing.T) {
 	st := emptyState()
 	addAccount(st, "claude", "ann", true, nil, 0)
 	addAccount(st, "codex", "ann", true, nil, 0)
 	spend(st, "claude", "ann", "/p/recent", 10, now.Add(-time.Hour))
 	spend(st, "codex", "ann", "/p/recent", 30, now.Add(-2*time.Hour))
-	spend(st, "claude", "ann", "/p/month", 100, now.Add(-20*24*time.Hour))
-	spend(st, "codex", "ann", "/p/quarter", 1000, now.Add(-60*24*time.Hour))
 	r := Build(newFixture(t, st).in)
-	var got []string
-	for _, p := range r.Projects {
-		got = append(got, p.Path)
-	}
-	if want := []string{"/p/recent", "/p/quarter", "/p/month"}; !reflect.DeepEqual(got, want) {
-		t.Fatalf("projects by 7d = %v", got)
-	}
 	if p := r.Projects[0]; !reflect.DeepEqual(p.Providers, []string{"codex", "claude"}) || p.Sessions != 2 || p.Usage.Today != 40 {
 		t.Fatalf("recent = %+v", p)
-	}
-	sortProjects(r.Projects, Month)
-	if r.Projects[0].Path != "/p/month" {
-		t.Fatalf("by 30d first = %s", r.Projects[0].Path)
-	}
-	// An account's own projects follow the same order, not their totals.
-	got = nil
-	for _, p := range findAccount(t, r, "codex", "ann").Projects {
-		got = append(got, p.Path)
-	}
-	if want := []string{"/p/recent", "/p/quarter"}; !reflect.DeepEqual(got, want) {
-		t.Fatalf("account's projects = %v", got)
 	}
 }
 

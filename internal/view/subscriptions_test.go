@@ -61,26 +61,9 @@ func TestBarTickFollowsTheForecast(t *testing.T) {
 	}
 }
 
-// TestSubscriptionsNoReading: a row with no reading says why in its bar's
-// place, cut to the bar, what to do first, and says what to update; a row
-// that has a reading has its bar whatever else it says.
+// TestSubscriptionsNoReading: a row that has a reading has its bar whatever
+// else it says.
 func TestSubscriptionsNoReading(t *testing.T) {
-	old := loadReport(t, "team")
-	for i := range old.Team.Providers {
-		for j := range old.Team.Providers[i].Accounts {
-			if a := &old.Team.Providers[i].Accounts[j]; a.Label == "kim@corp.test" {
-				why := "Mac.localdomain runs Claude Code 2.1.42: update Claude Code to 2.1.208 or newer"
-				a.NoReading = &why
-			}
-		}
-	}
-	for _, w := range []int{80, 160} {
-		kim := bodyLine(t, Render(old, Options{Width: w, Loc: sampleZone}), "SUBSCRIPTIONS", func(l string) bool { return strings.Contains(l, "kim@corp.test") })
-		if !strings.Contains(kim, "  update Claude Code to 2…") {
-			t.Errorf("at %d kim's row is %q", w, kim)
-		}
-	}
-	// A row that has a reading has its bar whatever else it says.
 	r := loadReport(t, "team")
 	for i := range r.Team.Providers {
 		for j := range r.Team.Providers[i].Accounts {

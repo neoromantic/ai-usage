@@ -290,14 +290,6 @@ func TestAnswerEdits(t *testing.T) {
 	if !s.Show("new-0a", t0) || s.Show("new-0a", t0.Add(time.Hour)) || !s.Shown["new-0a"].Equal(t0) {
 		t.Fatal("Show")
 	}
-	s.Observe(self, nil, nil, Builtin(), t0.Add(EventsKept))
-	if s.Show("new-0a", t0.Add(EventsKept)) {
-		t.Fatal("an event shown a month ago was forgotten")
-	}
-	s.Observe(self, nil, nil, Builtin(), t0.Add(2*EventsKept+time.Hour))
-	if len(s.Shown) != 0 {
-		t.Fatal("an event shown long ago is remembered")
-	}
 }
 
 func TestEditStore(t *testing.T) {

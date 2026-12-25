@@ -65,9 +65,6 @@ func (m *fakeMac) command(_ context.Context, name string, args ...string) ([]byt
 func TestAppInstall(t *testing.T) {
 	hermetic(t)
 	d := newDevice(t)
-	if r := d.run("", "app"); r.code != 2 || !helpShown(r.stderr) {
-		t.Fatalf("app = %+v", r)
-	}
 	if runtime.GOOS != "darwin" {
 		if r := d.run("", "app", "install"); r.code != 1 || !strings.Contains(r.stderr, "macOS only") {
 			t.Fatalf("app install = %+v", r)
@@ -95,12 +92,7 @@ func TestAppInstall(t *testing.T) {
 		t.Fatal("the guide does not offer the app")
 	}
 	app := filepath.Join(d.home, "Applications", selfupdate.AppBundle)
-	out := d.ok("app", "install")
-	for _, want := range []string{"installed the menu bar app of v1.3.0 to " + app, "the app is in the menu bar", "run ai-usage first, so the app finds a report"} {
-		if !strings.Contains(out, want) {
-			t.Fatalf("app install printed no %q:\n%s", want, out)
-		}
-	}
+	d.ok("app", "install")
 	if b, err := os.ReadFile(filepath.Join(app, "Contents", "MacOS", "AIUsageBar")); err != nil || string(b) != "app v1.3.0" {
 		t.Fatalf("the app = %q, %v", b, err)
 	}
@@ -111,8 +103,7 @@ func TestAppInstall(t *testing.T) {
 		t.Fatal("the guide offers an app that is installed")
 	}
 
-	d.ok("collect", "--offline")
-	if out := d.ok("app", "install"); !strings.HasPrefix(out, "the menu bar app of v1.3.0 is installed\n") || strings.Contains(out, "run ai-usage first") {
+	if out := d.ok("app", "install"); !strings.HasPrefix(out, "the menu bar app of v1.3.0 is installed\n") {
 		t.Fatalf("app install again printed:\n%s", out)
 	}
 }

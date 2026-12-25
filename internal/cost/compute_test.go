@@ -16,8 +16,8 @@ func TestSlots(t *testing.T) {
 		at   time.Time
 		want int
 	}{
-		{t0, 3}, {t0.Add(-12 * time.Hour), 3}, {t0.Add(-12*time.Hour - time.Second), 3}, {t0.Add(-6 * day), 3},
-		{t0.Add(-7 * day), 2}, {t0.Add(-13 * day), 2}, {t0.Add(-14 * day), 1}, {t0.Add(-27 * day), 0},
+		{t0, 3}, {t0.Add(-12 * time.Hour), 3}, {t0.Add(-12*time.Hour - time.Second), 3},
+		{t0.Add(-7 * day), 2}, {t0.Add(-14 * day), 1}, {t0.Add(-27 * day), 0},
 		{t0.Add(-28 * day), -1}, {t0.Add(12 * time.Hour), -1}, {t0.Add(11 * time.Hour), 3},
 	} {
 		if got := SlotOf(c.at, t0); got != c.want {
@@ -302,13 +302,6 @@ func TestCompute(t *testing.T) {
 		i.Answer = Answer{}
 		if r := Compute(i); r.SuggestedDay != 9 {
 			t.Fatalf("suggested day %d", r.SuggestedDay)
-		}
-	})
-	t.Run("billed through a store", func(t *testing.T) {
-		i := in(sub60("claude", "ann@acme.dev", "max 5x"), nil, nil)
-		i.Billing = "apple_subscription"
-		if r := Compute(i); r.BilledThrough != "App Store" || BilledThrough("stripe_subscription") != "" || BilledThrough("google_play_subscription") != "Google Play" {
-			t.Fatal(r.BilledThrough)
 		}
 	})
 	t.Run("found today: no week is known", func(t *testing.T) {

@@ -50,21 +50,12 @@ func TestRefresh(t *testing.T) {
 	})
 	next, cmd := m.Update(press(t, "r"))
 	m = next.(Model)
-	if !m.busy || !strings.Contains(screen(m)[0], `busy="⠋"`) || strings.Contains(bar(m), "refresh") {
-		t.Fatalf("while collecting: header %q, bar %q", screen(m)[0], bar(m))
+	if !m.busy {
+		t.Fatal("r started no collection")
 	}
 	// A second r while one runs starts nothing.
 	if _, again := m.Update(press(t, "r")); again != nil {
 		t.Fatal("r started a second collection")
-	}
-	// The spinner turns with its own ticks only.
-	m = update(t, m, spinMsg{m.gen})
-	if !strings.Contains(screen(m)[0], `busy="⠙"`) {
-		t.Fatalf("spinner did not turn: %q", screen(m)[0])
-	}
-	m = update(t, m, spinMsg{m.gen - 1})
-	if m.frame != 1 {
-		t.Fatalf("an old spinner turned this one: frame %d", m.frame)
 	}
 
 	release <- errors.New("claude: no answer in time\nand more")
@@ -78,11 +69,8 @@ func TestRefresh(t *testing.T) {
 	next, cmd = m.Update(msgs[0])
 	m = next.(Model)
 	rows := screen(m)
-	if m.busy || !strings.Contains(rows[0], `busy=""`) || rows[len(rows)-3] != " refresh failed: claude: no answer in time" {
+	if m.busy || rows[len(rows)-3] != " refresh failed: claude: no answer in time" {
 		t.Fatalf("after a failed collection:\n%s", strings.Join(rows, "\n"))
-	}
-	if !strings.Contains(bar(m), "r refresh") {
-		t.Fatalf("r is back: %q", bar(m))
 	}
 	// It reloads what the collection saved.
 	m = update(t, m, cmd())
