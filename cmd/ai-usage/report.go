@@ -18,15 +18,20 @@ import (
 
 // loadResult rebuilds a run result from disk without collecting.
 func loadResult(d state.Dir) (*collect.Result, error) {
+	st, err := d.LoadState()
+	if err != nil {
+		return nil, err
+	}
+	return resultOf(d, st)
+}
+
+// resultOf is loadResult with the state already read.
+func resultOf(d state.Dir, st *state.State) (*collect.Result, error) {
 	cfg, err := d.LoadConfig()
 	if err != nil {
 		return nil, err
 	}
 	key, err := collect.LoadKey(d)
-	if err != nil {
-		return nil, err
-	}
-	st, err := d.LoadState()
 	if err != nil {
 		return nil, err
 	}
@@ -106,13 +111,15 @@ func cmdReport(ctx context.Context, args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	// Checked before loadResult, which would create a team key and a device id.
-	if st, err := d.LoadState(); err != nil {
+	// Checked before resultOf, which would create a team key and a device id.
+	st, err := d.LoadState()
+	if err != nil {
 		return err
-	} else if st.LastRunAt.IsZero() {
+	}
+	if st.LastRunAt.IsZero() {
 		return errors.New("nothing collected yet; run `ai-usage` first")
 	}
-	res, err := loadResult(d)
+	res, err := resultOf(d, st)
 	if err != nil {
 		return err
 	}

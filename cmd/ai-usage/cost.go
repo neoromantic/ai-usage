@@ -55,12 +55,14 @@ func costReport(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if st, err := d.LoadState(); err != nil {
+	st, err := d.LoadState()
+	if err != nil {
 		return err
-	} else if st.LastRunAt.IsZero() {
+	}
+	if st.LastRunAt.IsZero() {
 		return errors.New("nothing collected yet; run `ai-usage` first")
 	}
-	res, err := loadResult(d)
+	res, err := resultOf(d, st)
 	if err != nil {
 		return err
 	}
