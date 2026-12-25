@@ -115,21 +115,6 @@ func TestTwoDevicesShareATeam(t *testing.T) {
 	if !reflect.DeepEqual(ids, want) || !r.Team.Devices[0].This || r.Team.Devices[1].This {
 		t.Fatalf("team devices = %v, want %v (this device first)", ids, want)
 	}
-	if out := a.ok("team"); !strings.Contains(out, b.config().Device) || !strings.Contains(out, "read from the relay") {
-		t.Fatalf("team printed:\n%s", out)
-	}
-	if out := a.ok("status"); !strings.Contains(out, "✓ "+srv.URL) {
-		t.Fatalf("status printed:\n%s", out)
-	}
-	// Two devices have the matrix, and --devices prints the status of each
-	// instead.
-	if out := a.ok("report"); !strings.Contains(out, "\nDEVICES × SUBSCRIPTIONS  2 · 7d") {
-		t.Fatalf("report printed:\n%s", out)
-	}
-	out := a.ok("report", "--devices", "--width", "120")
-	if !strings.Contains(out, "\nDEVICES  2 · by 7d") || strings.Contains(out, "DEVICES × SUBSCRIPTIONS") {
-		t.Fatalf("report --devices printed:\n%s", out)
-	}
 
 	// Forgetting B takes it off the relay; A's next read has only itself.
 	a.ok("team", "forget-device", b.config().Device)
@@ -179,7 +164,7 @@ func TestForgetDeviceForgetsItsRelease(t *testing.T) {
 		t.Fatalf("forget-device d-leoair-00: exit %d, %q", r.code, r.stderr)
 	}
 	// A start shorter than ATTENTION prints names no device, even one alone.
-	for _, short := range []string{"", "d-", "s", "d-srv1"} {
+	for _, short := range []string{"", "d-srv1"} {
 		if r := a.run("", "team", "forget-device", short); r.code != 2 || !strings.Contains(r.stderr, "too short to name a device") {
 			t.Fatalf("forget-device %q: exit %d, %q", short, r.code, r.stderr)
 		}

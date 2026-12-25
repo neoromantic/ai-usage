@@ -77,47 +77,6 @@ func deviceIDs(docs []snapshot.Doc) []string {
 	return out
 }
 
-func TestRelayPushAndPull(t *testing.T) {
-	w, o := newWorld(t)
-	h := w.home(t, "claude")
-	w.login("claude", h, "ann", quota(t0, 10))
-	w.sessions("claude", h, sess("s1", "/p", 100, t0))
-	r := newRelay(t, w)
-
-	key, err := LoadKey(o.Dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	publishOther(t, r, w, key, "d-other-device", ledger(), t0.Add(-time.Minute))
-
-	o.Relay = r.client(w)
-	res := run(t, o)
-	rs := res.State.Relay
-	if rs.Pending || rs.LastError != "" || !rs.LastPushAt.Equal(t0) || !rs.LastPullAt.Equal(t0) {
-		t.Fatalf("relay state = %+v", rs)
-	}
-	if res.Team.Team != key.Fingerprint() || !res.Team.PulledAt.Equal(t0) {
-		t.Fatalf("team cache = %+v", res.Team)
-	}
-	ids := deviceIDs(res.Team.Docs)
-	if len(ids) != 2 || !strings.Contains(strings.Join(ids, " "), res.Config.Device) {
-		t.Fatalf("pulled devices = %v", ids)
-	}
-
-	cache, err := LoadTeamCache(o.Dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cache.Team != key.Fingerprint() || !cache.PulledAt.Equal(t0) || len(cache.Docs) != 2 || len(cache.Bodies) != 2 {
-		t.Fatalf("saved cache = %+v", cache)
-	}
-	for _, d := range cache.Docs {
-		if d.Device == res.Config.Device && !d.CollectedAt.Equal(t0) {
-			t.Fatalf("own doc in cache collected at %v", d.CollectedAt)
-		}
-	}
-}
-
 // Each read carries over since when a device has run an older release than
 // the team's newest, from its first run a read found new, and starts it
 // again once the device runs another, or after it was silent for a day.

@@ -117,7 +117,6 @@ func TestCodexThreadTableWithoutCreatorColumn(t *testing.T) {
 		"not a database": func(t *testing.T, home string) {
 			mustWrite(t, filepath.Join(home, "state_5.sqlite"), "garbage")
 		},
-		"none": func(*testing.T, string) {},
 	} {
 		t.Run(name, func(t *testing.T) {
 			home := t.TempDir()

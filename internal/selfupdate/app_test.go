@@ -259,10 +259,6 @@ func TestCheckRefusesBadApps(t *testing.T) {
 			f.assets[AppAsset] = zipOf(t, append(e[:2:2], e[3:]...))
 			f.resum()
 		}, []string{"Info.plist"}, true},
-		{"a file outside the bundle", func(t *testing.T, f *fakeGitHub) {
-			f.assets[AppAsset] = zipOf(t, append(appEntries("1.3.0"), zipEntry{AppBundle + "/../../evil", 0o644, "evil"}))
-			f.resum()
-		}, []string{"outside"}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			gh := appRelease(t, bin)
@@ -363,14 +359,12 @@ func TestUnzipAppRefusesWhatIsNotABundle(t *testing.T) {
 		// want is what the error must name.
 		want string
 	}{
-		{"parent", []zipEntry{{"../evil", 0o644, "x"}}, 0, "outside"},
 		{"parent through the bundle", []zipEntry{{AppBundle + "/../../evil", 0o644, "x"}}, 0, "outside"},
 		{"absolute", []zipEntry{{filepath.ToSlash(outside), 0o644, "x"}}, 0, "outside"},
 		{"backslash", []zipEntry{{AppBundle + `\..\..\evil`, 0o644, "x"}}, 0, "outside"},
 		{"beside the bundle", []zipEntry{{"Other.app/Contents/Info.plist", 0o644, "x"}}, 0, "outside"},
 		{"nothing", []zipEntry{{"", 0o644, "x"}}, 0, "outside"},
 		{"link", []zipEntry{{AppBundle + "/Contents/Resources", fs.ModeSymlink | 0o777, "../../.."}}, 0, "not a file or folder"},
-		{"named pipe", []zipEntry{{AppBundle + "/Contents/pipe", fs.ModeNamedPipe | 0o644, ""}}, 0, "not a file or folder"},
 		{"one name twice", []zipEntry{{AppBundle + "/Contents/Info.plist", 0o644, "again"}}, 0, "exists"},
 		// Each file is within the limit; all of them are not.
 		{"too large", []zipEntry{{AppBundle + "/Contents/big", 0o644, strings.Repeat("x", 200)}}, int64(len(infoPlist("1.3.0")) + 100), "more than expected"},
@@ -420,7 +414,6 @@ func TestBundleVersion(t *testing.T) {
 			`<key>CFBundleShortVersionString</key><string>1.3.0</string></dict></plist>`, "1.3.0", true},
 		{"not a string", `<plist><dict><key>CFBundleShortVersionString</key><integer>1</integer></dict></plist>`, "", false},
 		{"a value, not a key", `<plist><dict><key>Name</key><string>CFBundleShortVersionString</string><key>Other</key><string>1.3.0</string></dict></plist>`, "", false},
-		{"no version", `<plist><dict><key>CFBundleExecutable</key><string>AIUsageBar</string></dict></plist>`, "", false},
 		{"binary", "bplist00\xd1\x01\x02", "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

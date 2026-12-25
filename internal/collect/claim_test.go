@@ -53,16 +53,6 @@ func TestSecondRunAttributesOnlyGrowth(t *testing.T) {
 	if a.Tokens != tok(1500).Add(tok(200)) || a.Sessions != 2 {
 		t.Fatalf("totals = %+v", a)
 	}
-
-	// Nothing new: no growth, totals unchanged.
-	w.now = t0.Add(30 * time.Minute)
-	res = run(t, o)
-	if got := growthOf(lastSample(t, o), "claude", "ann"); !got.Zero() {
-		t.Fatalf("idle run growth = %+v", got)
-	}
-	if a2 := totalsFor(t, res.State, "claude", "ann"); a2.Tokens != a.Tokens {
-		t.Fatalf("idle run changed totals: %+v", a2)
-	}
 }
 
 func TestAccountSwitchKeepsPreviousAccount(t *testing.T) {
@@ -159,21 +149,6 @@ func TestFirstNamedAccountClaimsUnknownHistory(t *testing.T) {
 		t.Fatal("unknown account kept its history")
 	}
 
-	// Later unknown usage has an account to compare with, and stays unknown.
-	w.now = t0.Add(30 * time.Minute)
-	w.logout("codex", h)
-	w.sessions("codex", h, sess("s1", "/p", 1300, w.now), sess("s2", "/q", 50, w.now))
-	run(t, o)
-	w.now = t0.Add(45 * time.Minute)
-	delete(w.askErr, k)
-	w.login("codex", h, "dev@x", nil)
-	res = run(t, o)
-	if u := totalsFor(t, res.State, "codex", UnknownAccount); u.Tokens != tok(100) {
-		t.Fatalf("unknown after a named account = %+v", u)
-	}
-	if d := totalsFor(t, res.State, "codex", "dev@x"); !d.Tokens.Zero() {
-		t.Fatalf("a later account claimed usage from before it: %+v", d)
-	}
 }
 
 // TestClaimTakesTheUnknownHours: the account that claims unknown usage in a

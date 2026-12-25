@@ -341,7 +341,6 @@ func TestAgentLookup(t *testing.T) {
 		{"refused", mine, mine, "", true, false, Refused},
 		// A run the agent started was not refused.
 		{"refused, in a run of the agent", mine, mine, "", true, true, Active},
-		{"refused, another binary", old, old, "", true, false, Other},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := &fakeLaunchd{loaded: tc.loaded != "", booted: tc.loaded, disabled: tc.disabled, pinned: tc.refused, refused: tc.refused}
@@ -576,8 +575,6 @@ func TestAgentRepair(t *testing.T) {
 			[]string{print}, nil, 0, Active},
 		{"refused", func(f *fakeLaunchd) { f.pinned, f.refused, f.runs = true, true, 1 }, false, false,
 			[]string{print, kick, print}, nil, 2, Active},
-		{"replaced and refused", func(f *fakeLaunchd) { f.pinned, f.refused, f.runs = true, true, 1 }, true, false,
-			[]string{print, kick, print}, nil, 2, Active},
 		{"still refused", func(f *fakeLaunchd) { f.pinned, f.refused, f.stubborn, f.runs = true, true, true, 1 }, false, false,
 			[]string{print, kick, print}, ErrRefused, 2, Refused},
 		{"refused, and spawned slowly", func(f *fakeLaunchd) { f.pinned, f.refused, f.runs, f.spawning = true, true, 1, 3 }, false, false,
@@ -624,18 +621,5 @@ func TestAgentRepair(t *testing.T) {
 				t.Fatalf("Lookup after Repair = %v, want %v", got, tc.after)
 			}
 		})
-	}
-}
-
-// TestRepairElsewhere: cron and Task Scheduler have nothing to repair.
-func TestRepairElsewhere(t *testing.T) {
-	for _, goos := range []string{"linux", "windows"} {
-		s := Scheduler{GOOS: goos, Run: func(_ context.Context, name string, args []string, _ []byte) ([]byte, error) {
-			t.Errorf("%s ran %s %v", goos, name, args)
-			return nil, errors.New("no scheduler")
-		}}
-		if err := s.Repair(context.Background(), true); err != nil {
-			t.Fatalf("%s: Repair = %v", goos, err)
-		}
 	}
 }

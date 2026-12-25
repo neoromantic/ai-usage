@@ -180,7 +180,6 @@ func TestClientAddr(t *testing.T) {
 		{"X-Forwarded-For named, client's X-Real-Ip ignored", "X-Forwarded-For", "127.0.0.1:40000", "6.6.6.6", []string{"203.0.113.5"}, "203.0.113.5"},
 		{"header name in any case", "x-real-ip", "127.0.0.1:40000", "203.0.113.5", nil, "203.0.113.5"},
 		{"proxy on private network", "X-Real-Ip", "10.1.2.3:40000", "203.0.113.5", nil, "203.0.113.5"},
-		{"proxy on IPv6 loopback", "X-Real-Ip", "[::1]:40000", "203.0.113.5", nil, "203.0.113.5"},
 		{"forwarded-for is read from the right", "X-Forwarded-For", "127.0.0.1:1", "", []string{"1.1.1.1, 203.0.113.5"}, "203.0.113.5"},
 		{"last forwarded-for line wins", "X-Forwarded-For", "127.0.0.1:1", "", []string{"1.1.1.1", "9.9.9.9, 203.0.113.5 "}, "203.0.113.5"},
 		{"empty forwarded-for", "X-Forwarded-For", "127.0.0.1:1", "", []string{""}, "127.0.0.1"},

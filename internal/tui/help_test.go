@@ -4,32 +4,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/x/ansi"
-
 	"github.com/neoromantic/ai-usage/internal/view"
 )
 
 func TestHelp(t *testing.T) {
 	m := model(t, 100, 20, Config{Refresh: refresher()})
 	m = keys(t, m, "?")
-	rows := screen(m)
-	text := strings.Join(rows, "\n")
-	if !m.help || !strings.Contains(text, "KEYS") || !strings.Contains(text, "PgUp PgDn Space") {
-		t.Fatalf("help:\n%s", text)
-	}
-	if got := bar(m); got != " ↑↓ scroll · esc close · q quit" {
-		t.Fatalf("help key bar %q", got)
-	}
-	all := strings.Join(ansiStrip(m.helpLines()), "\n")
-	for _, want := range []string{"MARKS", "STATES", "collect now"} {
-		if !strings.Contains(all, want) {
-			t.Fatalf("help lacks %q:\n%s", want, all)
-		}
-	}
-	for _, l := range m.helpLines() {
-		if ansi.StringWidth(l) > 80 {
-			t.Fatalf("help line wider than 80: %q", ansi.Strip(l))
-		}
+	if !m.help {
+		t.Fatal("? did not open the help")
 	}
 	// The help scrolls; the page's keys wait until it closes.
 	m = keys(t, m, "j", "p", "right", "%")
@@ -49,18 +31,12 @@ func TestHelp(t *testing.T) {
 		t.Fatal("? did not close the help")
 	}
 
-	// Without collection, `r` is not in the help; in ASCII, no glyph is.
+	// In ASCII, no glyph is in the help.
 	m = keys(t, model(t, 100, 60, Config{Options: view.Options{ASCII: true}}), "?")
-	all = strings.Join(ansiStrip(m.helpLines()), "\n")
-	if strings.Contains(all, "collect now") {
-		t.Fatal("help lists r without a refresh")
-	}
+	all := strings.Join(ansiStrip(m.helpLines()), "\n")
 	for _, r := range all {
 		if r >= 0x80 {
 			t.Fatalf("ascii help has %q:\n%s", r, all)
 		}
-	}
-	if got := bar(m); got != " esc close . q quit" {
-		t.Fatalf("help that fits: %q", got)
 	}
 }

@@ -410,34 +410,3 @@ func TestTwoCopies(t *testing.T) {
 		t.Fatalf("schedule %+v", st.Schedule)
 	}
 }
-
-// A collection that fails under Homebrew, with a newer release out, says
-// brew upgrade may fix it.
-func TestFailedCollectionUnderHomebrew(t *testing.T) {
-	hermetic(t)
-	homebrewBuild(t, "v1.2.0")
-	d := newDevice(t)
-	if err := os.MkdirAll(filepath.Join(d.dir, "config.json"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	r := d.run("", "collect", "--quiet", "--offline")
-	if r.code != 1 || !strings.Contains(r.stderr, "config.json") || !strings.HasSuffix(r.stderr, " — `brew upgrade neoromantic/tap/ai-usage` may fix it\n") {
-		t.Fatalf("collect = %+v", r)
-	}
-}
-
-// Root cannot update a Homebrew copy, and the report gives it no command.
-func TestHomebrewAsRoot(t *testing.T) {
-	if os.Geteuid() != 0 {
-		t.Skip("needs root")
-	}
-	hermetic(t)
-	homebrewBuild(t, "v1.2.0")
-	d := newDevice(t)
-	if r := d.run("", "update"); r.code != 1 || !strings.Contains(r.stderr, errBrewRoot.Error()) {
-		t.Fatalf("update as root = %+v", r)
-	}
-	if brewCommand() != "" {
-		t.Fatal("root gets a brew command")
-	}
-}

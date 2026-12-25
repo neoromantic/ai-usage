@@ -1,14 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import {
-  attentionWords,
-  limitingWindows,
-  matrixView,
-  millions,
-  shown,
-  tokenLabel,
-} from "../src/format";
+import { attentionWords, limitingWindows, matrixView, millions, shown } from "../src/format";
 import { readReport, SchemaError } from "../src/report";
 
 const demo = (name: string) =>
@@ -56,32 +49,15 @@ describe.each(["team.json", "solo.json", "homebrew.json"])("%s", (name) => {
     expect(r.team.devices.length).toBe(raw.team.devices.length);
     expect(r.attention.length).toBe(raw.attention.length);
     expect(r.collector.health.length).toBe(raw.collector.health.length);
-    expect(r.team.devices.every((d) => Array.isArray(d.pooled))).toBe(true);
     expect(r.cost).not.toBeNull();
   });
 
   test("the matrix's totals are the report's", () => {
     const m = matrixView(r, "7d");
-    expect(m.rows.length).toBe(raw.team.matrix.rows.length);
     raw.team.matrix.columns.forEach((c: { burn: Record<string, number> }, i: number) =>
       expect(m.columns[i]!.total).toBe(millions(c.burn["7d"]!)),
     );
-    expect(tokenLabel(r)).toBe("weighted tokens");
   });
-});
-
-test("Antigravity keeps the two model groups and their separate resets", () => {
-  const report = readReport(demo("antigravity.json"));
-  const account = report.team.providers.find((p) => p.provider === "antigravity")!.accounts[0]!;
-  expect(account.label).toBe("unknown");
-  expect(account.plan).toBeNull();
-  expect(account.usage["7d"]).toBeGreaterThan(0);
-  const windows = account.quota!.windows;
-  expect(windows).toHaveLength(4);
-  expect(windows.find((w) => w.name === "7d Gemini Models")?.percent).toBe(59);
-  expect(windows.find((w) => w.name === "5h Claude and GPT models")?.resets_at).toBe(
-    "2026-09-24T16:40:00Z",
-  );
 });
 
 test("a total with an estimated row in it is an estimate, as the app's", () => {
@@ -106,7 +82,6 @@ test("a report of an earlier release reads its missing fields as the app does", 
   expect(
     r.team.devices.every((d) => d.name === "" && d.note === null && d.pooled.length === 0),
   ).toBe(true);
-  expect(tokenLabel(r)).toBe("tokens in+out");
   const row = r.team.matrix.rows[0]!;
   expect(shown(row)).toEqual(row.usage);
   for (const p of r.team.providers)

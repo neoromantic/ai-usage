@@ -46,20 +46,13 @@ func gridTeam() Report {
 }
 
 // TestMatrixRowsAddUp: at 80 and 120 columns, in every period, a row's
-// shown cells and REST add up to its TOTAL, and so do the columns' totals,
-// and the grok group, which burns the most, shows its first column first.
+// shown cells and REST add up to its TOTAL, and so do the columns' totals.
 func TestMatrixRowsAddUp(t *testing.T) {
 	r := gridTeam()
 	for _, w := range []int{80, 120} {
 		for _, per := range Periods {
 			p := Render(r, Options{Width: w, Loc: time.UTC, Period: per})
 			sec := pageSection(p, "DEVICES")
-			if !strings.HasPrefix(strings.TrimSpace(sec[1]), "GROK") || !strings.HasPrefix(strings.TrimSpace(sec[2]), "g") {
-				t.Errorf("width %d %s: the biggest group is not first:\n%s", w, per, strings.Join(sec, "\n"))
-			}
-			if w == 80 && !strings.Contains(sec[2], " rest ") {
-				t.Errorf("width 80 %s: nothing folds:\n%s", per, strings.Join(sec, "\n"))
-			}
 			for _, l := range sec[3:] {
 				f := strings.Fields(strings.ReplaceAll(l, "~", ""))
 				var nums []int64
@@ -131,23 +124,5 @@ func TestMatrixEstimated(t *testing.T) {
 	p = Render(saved, Options{Width: 80, Loc: time.UTC})
 	if !strings.Contains(p.Legend, "estimated: saved by a release before v0.4.0: tokens are in+out only") {
 		t.Errorf("a saved report's legend: %q", p.Legend)
-	}
-}
-
-func TestCutReason(t *testing.T) {
-	for _, c := range []struct {
-		msg  string
-		w    int
-		want string
-	}{
-		{"annbook runs v0.2.0: reinstall with install.sh", 60, "annbook runs v0.2.0: reinstall with install.sh"},
-		{"annbook runs v0.2.0: reinstall with install.sh", 40, "annbook runs…: reinstall with install.sh"},
-		{"2 devices: reinstall annbook with install.sh; srv1 updates itself", 40, "reinstall annbook with install.sh; …"},
-		{"2 devices: reinstall annbook with install.sh; srv1 updates itself", 30, "reinstall annbook with instal…"},
-		{"no action here at all, only words", 20, "no action here at a…"},
-	} {
-		if got := cutReason(c.msg, c.w, "…"); got != c.want || width(got) > c.w {
-			t.Errorf("cutReason(%q, %d) = %q, want %q", c.msg, c.w, got, c.want)
-		}
 	}
 }

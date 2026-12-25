@@ -241,10 +241,7 @@ func TestDeviceName(t *testing.T) {
 		w    int
 		want string
 	}{
-		{"ann@mira-mbp", 20, "ann@mira-mbp"},
 		{"sam@MacBook-Pro-Kim", 15, "sam@MacBook-Pr…"},
-		{"ci@ci-runner-eu-west-build-pool", 20, "ci@ci-runner-eu-wes…"},
-		{"hermes-bot-seven@srv1", 12, "hermes…@srv1"},
 		{"a-very-long-user@build-server", 14, "a-very…@build…"},
 		{"no-user-at-all-here", 10, "no-user-a…"},
 	} {

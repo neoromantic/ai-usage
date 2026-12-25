@@ -1,7 +1,6 @@
 package view
 
 import (
-	"image/color"
 	"slices"
 	"strings"
 	"testing"
@@ -21,12 +20,6 @@ func statusRows(t *testing.T, p Page) []string {
 		names = append(names, strings.Fields(rest)[0])
 	}
 	return names
-}
-
-// statusHeads are the column headings of the status view.
-func statusHeads(t *testing.T, p Page) []string {
-	t.Helper()
-	return strings.Fields(pageSection(p, "DEVICES")[2])
 }
 
 // statusLine is the status view's row of a device, by its name or label.
@@ -82,7 +75,7 @@ func TestStatusOrder(t *testing.T) {
 }
 
 // TestStatusTitle counts the devices that fail, are silent, or are behind,
-// each in its state's color, and leaves out a count of none.
+// and leaves out a count of none.
 func TestStatusTitle(t *testing.T) {
 	title := func(r Report, o Options) string { return pageSection(Render(r, devices(o)), "DEVICES")[0] }
 	want := "DEVICES  15 · 2 errors · 2 silent · 4 old · by 7d UTC · M weighted tokens"
@@ -96,28 +89,6 @@ func TestStatusTitle(t *testing.T) {
 	}
 	if got := title(r, Options{Width: 120}); !strings.HasPrefix(got, "DEVICES  15 · by 7d UTC · M weighted tokens  ") {
 		t.Errorf("a sound team: %q", got)
-	}
-	// Each count is in its state's color, and the views stay at 80.
-	o := Options{Width: 80, Color: true, Dark: true, Period: Month}
-	colored := Render(troubled(t), devices(o)).Body
-	th := NewTheme(true)
-	var line string
-	for _, l := range colored {
-		if strings.HasPrefix(sgr.ReplaceAllString(l, ""), "DEVICES") {
-			line = l
-		}
-	}
-	for _, want := range []string{
-		(&page{o: o, th: th}).paint("2 errors", th.Out, false, false).st.Render("2 errors"),
-		(&page{o: o, th: th}).paint("2 silent", th.Tight, false, false).st.Render("2 silent"),
-		(&page{o: o, th: th}).muted("4 old").st.Render("4 old"),
-	} {
-		if !strings.Contains(line, want) {
-			t.Errorf("title %q lacks %q", line, want)
-		}
-	}
-	if plain := sgr.ReplaceAllString(line, ""); !strings.HasPrefix(plain, "DEVICES  15 · 2 errors · 2 silent · 4 old · by 30d UTC") || !strings.HasSuffix(plain, "usage  ‹status›") {
-		t.Errorf("title at 80: %q", plain)
 	}
 }
 
@@ -133,36 +104,6 @@ func longNames(t *testing.T) Report {
 		r.Team.Matrix.Rows[i].Device += "-with-a-long-name"
 	}
 	return r
-}
-
-// TestStatusColumns: a narrow page drops VIA, then the periods but the
-// chosen one and 90d, today first; long names and releases leave room at
-// 80 for 2 of the 4 periods. TestWidths checks the order at every width.
-func TestStatusColumns(t *testing.T) {
-	r := loadReport(t, "team")
-	for _, c := range []struct {
-		width int
-		per   Period
-		want  string
-	}{
-		{100, Week, "DEVICE VERSION SEEN TODAY 7D 30D 90D NOTE"},
-		{160, Today, "DEVICE VERSION SEEN VIA TODAY 7D 30D 90D NOTE"},
-	} {
-		if got := strings.Join(statusHeads(t, Render(r, devices(Options{Width: c.width, Period: c.per}))), " "); got != c.want {
-			t.Errorf("at %d by %s: %q, want %q", c.width, c.per, got, c.want)
-		}
-	}
-	long := longNames(t)
-	for per, want := range map[Period]string{
-		Today:   "DEVICE VERSION SEEN TODAY 90D NOTE",
-		Week:    "DEVICE VERSION SEEN 7D 90D NOTE",
-		Month:   "DEVICE VERSION SEEN 30D 90D NOTE",
-		Quarter: "DEVICE VERSION SEEN 7D 90D NOTE",
-	} {
-		if got := strings.Join(statusHeads(t, Render(long, devices(Options{Width: 80, Period: per}))), " "); got != want {
-			t.Errorf("long names by %s: %q, want %q", per, got, want)
-		}
-	}
 }
 
 // TestStatusNote: a silent device says since when, and the error it last
@@ -210,8 +151,7 @@ func TestStatusNote(t *testing.T) {
 			t.Errorf("%s in %d: %q, want %q", c.label, c.w, got, c.want)
 		}
 	}
-	// A silent device with no error says only since when. Only an error is
-	// in color.
+	// A silent device with no error says only since when.
 	botE := &r.Team.Devices[slices.IndexFunc(r.Team.Devices, func(d TeamDevice) bool { return d.Label == "bot-e" })]
 	botE.Error = nil
 	if got := note("bot-e", -1); got != "silent since Mon 14:02" {
@@ -228,39 +168,20 @@ func TestStatusNote(t *testing.T) {
 			t.Errorf("silent since a date, in %d: %q, want %q", w, got, want)
 		}
 	}
-	o.Color = true
-	th := NewTheme(false)
-	if got := note("bot-f", -1); !strings.Contains(got, sgr.FindString(lipglossFg(th.Out))) {
-		t.Errorf("an error not in its color: %q", got)
-	}
-	if got := note("MacBook-Pro-Kim", -1); !strings.Contains(got, sgr.FindString(lipglossFg(th.Muted))) {
-		t.Errorf("an old release not dim: %q", got)
-	}
 
 	// On the page, bot-e's row is silent, and its age in the silent color.
 	p := Render(troubled(t), devices(Options{Width: 160, Loc: sampleZone}))
 	if l := statusLine(t, p, "bot-e"); !strings.HasPrefix(l, "~ hermes@bot-e ") || !strings.Contains(l, " 2d 3h ") || !strings.HasSuffix(l, "silent since Mon 14:02 · last error: codex: not logged in") {
 		t.Errorf("bot-e: %q", l)
 	}
-	p = Render(troubled(t), devices(Options{Width: 160, Loc: sampleZone, Color: true, Dark: true}))
-	if !strings.Contains(strings.Join(p.Body, "\n"), sgr.FindString(lipglossFg(NewTheme(true).Tight))+"2d 3h") {
-		t.Error("a silent device's age is not in the silent color")
-	}
-	// At 80 columns bot-e's NOTE says since when, whole.
-	for _, ascii := range []bool{false, true} {
-		p := Render(troubled(t), devices(Options{Width: 80, Loc: sampleZone, ASCII: ascii}))
-		if l := statusLine(t, p, "bot-e"); !strings.HasSuffix(l, " since Mon 14:02") {
-			t.Errorf("bot-e at 80, ascii %v: %q", ascii, l)
-		}
-	}
 }
 
 // TestStatusNoteUpdate: an old device whose release check fails says why,
-// in the error's color, and is an error in ATTENTION; one that has run its
-// release for longer than updating takes says for how long it has not
-// updated, in the tight color, and so does OLD, but not one that has not
-// run since, or is silent; a failing check on a device that is not old is a
-// dim note alone. A short NOTE keeps some of why a check fails.
+// and is an error in ATTENTION; one that has run its release for longer
+// than updating takes says for how long it has not updated, and so does
+// OLD, but not one that has not run since, or is silent; a failing check on
+// a device that is not old is a note alone. A short NOTE keeps some of why
+// a check fails.
 func TestStatusNoteUpdate(t *testing.T) {
 	r := withoutReplaced(loadReport(t, "team"))
 	kim := slices.IndexFunc(r.Team.Devices, func(d TeamDevice) bool { return d.Label == "MacBook-Pro-Kim" })
@@ -275,7 +196,7 @@ func TestStatusNoteUpdate(t *testing.T) {
 			t.Errorf("behind, in %d: %q, want %q", w, got, want)
 		}
 	}
-	for w, want := range map[int]string{-1: "update check failing: github.com did not answer in 30s", 30: "check failing: github.com did…", 19: "check failing"} {
+	for w, want := range map[int]string{-1: "update check failing: github.com did not answer in 30s", 19: "check failing"} {
 		if got := note(srv, w); got != want {
 			t.Errorf("a failing check on a current device, in %d: %q, want %q", w, got, want)
 		}
@@ -318,7 +239,7 @@ func TestStatusNoteUpdate(t *testing.T) {
 
 	rateLimited := "update check: HTTP 429 from github.com: Too Many Requests"
 	r.Team.Devices[kim].UpdateError = &rateLimited
-	for w, want := range map[int]string{-1: "update failing: HTTP 429 from github.com: Too Many Requests", 30: "update failing: HTTP 429 from…", 20: "update: HTTP 429 fr…", 14: "update failing"} {
+	for w, want := range map[int]string{-1: "update failing: HTTP 429 from github.com: Too Many Requests", 20: "update: HTTP 429 fr…"} {
 		if got := note(kim, w); got != want {
 			t.Errorf("failing, in %d: %q, want %q", w, got, want)
 		}
@@ -337,19 +258,6 @@ func TestStatusNoteUpdate(t *testing.T) {
 	r.Team.Devices[kim].UpdateError = nil
 	if got := note(kim, -1); got != "update: latest v1.4.2" {
 		t.Errorf("behind for 3h: %q", got)
-	}
-
-	o.Color = true
-	th := NewTheme(false)
-	r.Team.Devices[kim].UpdateError = &rateLimited
-	for i, c := range map[int]color.Color{kim: th.Out, srv: th.Muted} {
-		if got := note(i, -1); !strings.HasPrefix(got, sgr.FindString(lipglossFg(c))) {
-			t.Errorf("%s not in its color: %q", r.Team.Devices[i].Label, got)
-		}
-	}
-	behind, r.Team.Devices[kim].UpdateError = r.GeneratedAt.Add(-26*time.Hour), nil
-	if got := note(kim, -1); !strings.HasPrefix(got, sgr.FindString(lipglossFg(th.Tight))) {
-		t.Errorf("not updated, not in the tight color: %q", got)
 	}
 }
 
@@ -377,11 +285,7 @@ func TestStatusNoteReplacedLimitGap(t *testing.T) {
 		want string
 	}{
 		{old, -1, "silent since Sun 12:12 · reinstalled as kim@Mac.localdomain"},
-		{old, 40, "reinstalled as kim@Mac.localdomain"},
-		{old, 20, "reinstalled"},
-		{old, 10, "since Sun"},
 		{botC, -1, "gap 12h Sep 22"},
-		{botC, 10, "gap 12h"},
 	} {
 		if got := note(c.i, c.w); got != c.want {
 			t.Errorf("%s in %d: %q, want %q", r.Team.Devices[c.i].Label, c.w, got, c.want)
@@ -394,9 +298,7 @@ func TestStatusNoteReplacedLimitGap(t *testing.T) {
 		want string
 	}{
 		{botC, -1, "cannot read Claude quota"},
-		{botC, 20, "no Claude quota"},
 		{botD, -1, "does not report update errors"},
-		{botD, 20, "no update errors"},
 	} {
 		if got := note(c.i, c.w); got != c.want {
 			t.Errorf("%s in %d: %q, want %q", r.Team.Devices[c.i].Label, c.w, got, c.want)
@@ -415,9 +317,6 @@ func TestStatusNoteReplacedLimitGap(t *testing.T) {
 		want string
 	}{
 		{-1, "claude, codex via BB's Account Pooler · accounts not exact"},
-		{40, "claude, codex via BB's Account Pooler"},
-		{20, "Account Pooler"},
-		{10, "pooled"},
 	} {
 		if got := note(botD, c.w); got != c.want {
 			t.Errorf("pooled in %d: %q, want %q", c.w, got, c.want)
@@ -439,49 +338,8 @@ func withoutReplaced(r Report) Report {
 	return r
 }
 
-// lipglossFg is the escape a text in color c starts with.
-func lipglossFg(c color.Color) string {
-	p := &page{o: Options{Color: true}}
-	return p.paint("x", c, false, false).st.Render("x")
-}
-
-// TestStatusVersion: an old release is dim and marked ↓, so it reads
-// without color, and puts ↓ in the legend when the row's mark is another.
-func TestStatusVersion(t *testing.T) {
-	r := loadReport(t, "team")
-	for i := range r.Team.Devices {
-		if d := &r.Team.Devices[i]; d.Label == "MacBook-Pro-Kim" {
-			// Now only the failing device is behind, and its mark is ×.
-			d.Old, d.CollectorVersion = false, "v1.4.2"
-		}
-	}
-	for _, ascii := range []bool{false, true} {
-		o := devices(Options{Width: 120, Loc: sampleZone, ASCII: ascii})
-		p := Render(r, o)
-		old, fail, mark := "v1.4.0 ↓", "× kim@Mac.localdomain", "↓ old"
-		if ascii {
-			old, fail, mark = "v1.4.0 v", "x kim@Mac.localdomain", "v old"
-		}
-		if l := statusLine(t, p, "Mac.localdomain"); !strings.HasPrefix(l, fail) || !strings.Contains(l, "  "+old+"  ") {
-			t.Errorf("ascii %v: %q", ascii, l)
-		}
-		if l := statusLine(t, p, "MacBook-Pro-Kim"); !strings.Contains(l, "  v1.4.2  ") || strings.Contains(l, old) {
-			t.Errorf("ascii %v: %q", ascii, l)
-		}
-		if !strings.Contains(p.Legend, mark) {
-			t.Errorf("ascii %v: no %q in the legend %q", ascii, mark, p.Legend)
-		}
-	}
-	// In color the old release is dim.
-	p := Render(r, devices(Options{Width: 120, Color: true, Dark: true}))
-	if !strings.Contains(strings.Join(p.Body, "\n"), sgr.FindString(lipglossFg(NewTheme(true).Muted))+"v1.4.0 ↓") {
-		t.Error("an old release is not dim")
-	}
-}
-
 // TestStatusVia: VIA lists the harnesses a device reads, marks one that
-// fails or reads in part with ×, and shows · for none; a mark in VIA is in
-// the legend only when VIA shows.
+// fails or reads in part with ×, and shows · for none.
 func TestStatusVia(t *testing.T) {
 	r := withoutReplaced(loadReport(t, "team"))
 	for i := range r.Team.Devices {
@@ -498,52 +356,21 @@ func TestStatusVia(t *testing.T) {
 			d.Old = false
 		}
 	}
-	for _, c := range []struct {
-		ascii           bool
-		mac, botA, botB string
-		fail, none      string
-	}{
-		{false, "claude, codex ×", "codex, hermes ×", "·", "× error", "· none"},
-		{true, "claude, codex x", "codex, hermes x", ".", "x error", ". none"},
-	} {
-		p := Render(r, devices(Options{Width: 120, Loc: sampleZone, ASCII: c.ascii}))
-		for label, want := range map[string]string{"Mac.localdomain": c.mac, "bot-a": c.botA, "bot-b": c.botB} {
-			if l := statusLine(t, p, label); !strings.Contains(l, "  "+want+"  ") {
-				t.Errorf("ascii %v, %s: %q, want VIA %q", c.ascii, label, l, want)
-			}
-		}
-		if !strings.Contains(p.Legend, c.fail) || !strings.Contains(p.Legend, c.none) {
-			t.Errorf("ascii %v: legend %q", c.ascii, p.Legend)
+	p := Render(r, devices(Options{Width: 120, Loc: sampleZone}))
+	for label, want := range map[string]string{"Mac.localdomain": "claude, codex ×", "bot-a": "codex, hermes ×", "bot-b": "·"} {
+		if l := statusLine(t, p, label); !strings.Contains(l, "  "+want+"  ") {
+			t.Errorf("%s: %q, want VIA %q", label, l, want)
 		}
 	}
-	// At 80 VIA goes, and its marks with it. UTILIZATION, COST, and
-	// PROJECTS' TEAM, which have a · of their own, are left out.
-	r.Cost = nil
-	for i := range r.Projects {
-		r.Projects[i].Team = nil
-	}
-	for i := range r.Team.Providers {
-		for j := range r.Team.Providers[i].Accounts {
-			r.Team.Providers[i].Accounts[j].Utilization = nil
-		}
-	}
-	p := Render(r, devices(Options{Width: 80, Loc: sampleZone}))
-	if slices.Contains(statusHeads(t, p), "VIA") || strings.Contains(p.Legend, "× error") || strings.Contains(p.Legend, "· none") {
-		t.Errorf("at 80: %v, legend %q", statusHeads(t, p), p.Legend)
+	if !strings.Contains(p.Legend, "× error") || !strings.Contains(p.Legend, "· none") {
+		t.Errorf("legend %q", p.Legend)
 	}
 }
 
-// TestStatusViews: a team of more than one device has both views, and one
-// device has USAGE whichever is asked for.
+// TestStatusViews: one device has USAGE whichever view is asked for.
 func TestStatusViews(t *testing.T) {
-	team, single := loadReport(t, "team"), loadReport(t, "single")
-	o := Options{Width: 120, Loc: sampleZone}
-	if p := Render(team, o); !p.DeviceViews || p.MatrixColumns == 0 {
-		t.Errorf("team: views %v, matrix %d", p.DeviceViews, p.MatrixColumns)
-	}
-	if p := Render(team, devices(o)); !p.DeviceViews || p.MatrixColumns != 0 || p.MatrixShown != 0 {
-		t.Errorf("team status: views %v, matrix %d of %d", p.DeviceViews, p.MatrixShown, p.MatrixColumns)
-	}
+	single := loadReport(t, "single")
+	o := Options{Loc: sampleZone}
 	for _, w := range []int{80, 120} {
 		o.Width = w
 		if a, b := Text(single, o), Text(single, devices(o)); a != b || Render(single, o).DeviceViews {

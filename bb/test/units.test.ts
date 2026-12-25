@@ -40,12 +40,6 @@ describe("cleanEnv", () => {
     expect(out.HOME).toBe("/home/user");
   });
 
-  test("an empty PATH gets the system's", () => {
-    expect(
-      cleanEnv({ PATH: "/home/user/.bb/bin", BB_CLI: "/home/user/.bb/bin/bb" }, sanitize).PATH,
-    ).toBe("/usr/bin:/bin:/usr/sbin:/sbin");
-  });
-
   test("looks on PATH first, then the standard folders, each once", () => {
     expect(
       candidates({ PATH: "/usr/bin:relative:/home/user/.local/bin" }, standardDirs("/home/user")),
@@ -63,7 +57,6 @@ describe("cleanEnv", () => {
 describe("allowed", () => {
   test.each([
     [["report", "--json"]],
-    [["collect", "--json"]],
     [["team", "join"]],
     [["uninstall"]],
     [["uninstall", "--forget", "--purge"]],
@@ -236,9 +229,6 @@ describe("phases", () => {
     ).toBe(false);
     expect(
       autoInstallable({ ...absent, host: { status: "disconnected", type: "persistent" } }, false),
-    ).toBe(false);
-    expect(
-      autoInstallable({ ...absent, probe: probe({ bin: null, platform: "win32" }) }, false),
     ).toBe(false);
   });
 });

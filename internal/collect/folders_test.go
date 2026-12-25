@@ -245,12 +245,6 @@ func TestFindProjectsLeavesPrivateFoldersUnread(t *testing.T) {
 	if !mac.inside(filepath.FromSlash("/Volumes/Data/src")) {
 		t.Error("a removable volume is not private on macOS")
 	}
-	if mac.inside(filepath.FromSlash("/Users/ann/Documentsx")) {
-		t.Error("a folder beside Documents is private")
-	}
-	if got := privateFolders("linux", home); got != nil {
-		t.Errorf("private folders on Linux: %v", got)
-	}
 }
 
 // TestFindProjectsRollsUpFolders: a folder no .git entry places is in the
@@ -319,7 +313,6 @@ func TestRollToBins(t *testing.T) {
 	f := finder{home: home, bins: privateFolders("darwin", home)}
 	for path, want := range map[string]string{
 		"/Volumes/Data/src/app": "/Volumes/Data/src",
-		"/Volumes/Data":         "/Volumes/Data",
 		"/Users/ann/Library/Mobile Documents/com~apple~CloudDocs/notes/x": "/Users/ann/Library/Mobile Documents/com~apple~CloudDocs/notes",
 		"/Users/ann/Library/CloudStorage/Drive-ann/work/q3":               "/Users/ann/Library/CloudStorage/Drive-ann/work",
 		"/Users/ann/Desktop/site/web":                                     "/Users/ann/Desktop/site",

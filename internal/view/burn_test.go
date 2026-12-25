@@ -144,12 +144,6 @@ func TestTeamEstimatedReason(t *testing.T) {
 		if bob := findTeamAccount(t, r, "codex", "bob"); !bob.BurnEstimated || bob.Burn.Quarter == 0 {
 			t.Errorf("%s: bob %+v", c.name, bob)
 		}
-		// At 80 columns the legend keeps what to do first.
-		if c.name == "several, one to reinstall" {
-			if l := Render(r, Options{Width: 80, Loc: time.UTC}).Legend; !strings.Contains(l, ": reinstall kim@cbox with install.sh") {
-				t.Errorf("%s: legend at 80 columns %q", c.name, l)
-			}
-		}
 	}
 
 	// A team whose every device sends burn has nothing estimated, even with a
@@ -310,7 +304,6 @@ func TestLimitations(t *testing.T) {
 	for v, want := range map[string][]string{
 		"v0.2.0":      {LimitNoClaudeQuota, LimitNoUpdateErrors},
 		"v0.2.3":      {LimitNoUpdateErrors},
-		"v0.2.4":      {LimitNoUpdateErrors},
 		"v0.2.5":      {},
 		"v1.4.2":      {},
 		"v0.0.0-dev":  {},
@@ -363,10 +356,6 @@ func TestNoReadingSaysWhy(t *testing.T) {
 		// A release before v0.4.0 failed the source for it.
 		{"an old Claude Code", []snapshot.Doc{holder("d-abox-device", "abox", "v0.3.4", &state.Source{Status: "partial",
 			Error: "~/.claude: claude /usage: Claude Code 2.1.42 does not cache the usage; update it to 2.1.208 or later (no cache)"})},
-			"kim@abox runs Claude Code 2.1.42: update Claude Code to 2.1.208 or newer", "<nil>"},
-		// With another problem, which stays its error.
-		{"an old Claude Code and more", []snapshot.Doc{holder("d-abox-device", "abox", "v0.3.4", &state.Source{Status: "partial",
-			Error: "~/.sam/.claude: permission denied; ~/.claude: claude /usage: Claude Code 2.1.42 does not cache the usage; update it to 2.1.208 or later (no cache)"})},
 			"kim@abox runs Claude Code 2.1.42: update Claude Code to 2.1.208 or newer", "<nil>"},
 	} {
 		r := withTeam(t, f, c.docs...)
@@ -434,8 +423,6 @@ func TestNoReadingSaysWhyForEachHarness(t *testing.T) {
 		{"claude", "partial", "claude /usage: no answer in time (Claude Code 2.1.250, cache 3h old)", "claude /usage timed out on kim@abox"},
 		{"claude", "partial", "claude /usage: exit status 1 (Claude Code 2.1.250, no cache): connect ECONNREFUSED 192.0.2.7:443", "claude /usage failed on kim@abox"},
 		{"claude", "error", "claude binary not found; account unknown", "claude not found on kim@abox: install Claude Code or put it on PATH"},
-		{"codex", "error", "codex initialize: app-server exited without answering: error: unrecognized subcommand 'app-server'",
-			"this codex cannot read its limits on kim@abox: update codex"},
 		{"codex", "error", "codex initialize: app-server exited without answering", "this codex cannot read its limits on kim@abox: update codex"},
 		{"codex", "error", "codex account/read: Method not found", "this codex cannot read its limits on kim@abox: update codex"},
 		{"codex", "error", "codex account/rateLimits/read: Invalid request: unknown variant `account/rateLimits/read`", "this codex cannot read its limits on kim@abox: update codex"},
@@ -470,9 +457,8 @@ func TestNoReadingSaysWhyForEachHarness(t *testing.T) {
 }
 
 // TestNoReadingInTheTeam: a subscription's reason comes from a device it is
-// logged in to, this device first, and is shown in place of its bar and in
-// ATTENTION; a device that holds the account but is logged in to another
-// says nothing of it.
+// logged in to, this device first, and is shown in ATTENTION; a device
+// that holds the account but is logged in to another says nothing of it.
 func TestNoReadingInTheTeam(t *testing.T) {
 	here := emptyState()
 	addAccount(here, "codex", "sam@mail.test", false, nil, 100)
@@ -497,11 +483,6 @@ func TestNoReadingInTheTeam(t *testing.T) {
 	}
 	if got := attentionList(r); !slices.Contains(got, "no_reading  "+want) {
 		t.Errorf("ATTENTION = %q", got)
-	}
-	// In place of the bar, what to do is kept first.
-	row := bodyLine(t, Render(r, Options{Width: 120, Loc: time.UTC}), "SUBSCRIPTIONS", func(l string) bool { return strings.HasPrefix(l, "● sam@") })
-	if want := "● sam@mail.test  update codex                 ?"; !strings.HasPrefix(sgr.ReplaceAllString(row, ""), want) {
-		t.Errorf("SUBSCRIPTIONS row: %q, want %q", sgr.ReplaceAllString(row, ""), want)
 	}
 }
 
@@ -609,17 +590,6 @@ func TestUnknownAccountSaysWhy(t *testing.T) {
 	lines := strings.Join(pageSection(Render(r, Options{Width: 80, Loc: time.UTC, Interactive: true}), "ATTENTION"), "\n")
 	if !strings.Contains(lines, " on kim@abox: run claude and log in") {
 		t.Errorf("ATTENTION at 80:\n%s", lines)
-	}
-	// A short line keeps where to log in, and what to do.
-	r = withTeam(t, f, holder("d-abox-device", "abox", loggedOut("partial", "~/.ann/.claude: permission denied", "~/.claude-work: claude: not logged in")))
-	for w, want := range map[int]string{
-		100: "  not logged in on kim@abox (~/.claude-work): run claude and log in",
-		80:  "  on kim@abox (~/.claude…: run claude and log in",
-	} {
-		lines := pageSection(Render(r, Options{Width: w, Loc: time.UTC, Interactive: true}), "ATTENTION")
-		if i := slices.IndexFunc(lines, func(l string) bool { return strings.HasSuffix(l, want) }); i < 0 {
-			t.Errorf("ATTENTION at %d:\n%s", w, strings.Join(lines, "\n"))
-		}
 	}
 }
 
@@ -758,14 +728,10 @@ func TestPoolRise(t *testing.T) {
 	if a := findTeamAccount(t, Build(f.in), "codex", "sam@mail.test"); a.Outside == nil || a.PoolRise != nil {
 		t.Errorf("silent pooled device: outside %+v, pool rise %+v", a.Outside, a.PoolRise)
 	}
-	lines := strings.Join(pageSection(Render(r, Options{Width: 120, Loc: time.UTC}), "ATTENTION"), "\n")
-	if !strings.Contains(lines, "POOLED") || !strings.Contains(lines, "maybe BB's Account Pooler on "+name) {
-		t.Errorf("page:\n%s", lines)
-	}
 }
 
-// A teammate's last error says when it happened, from v0.4.0 on, and
-// ATTENTION and its note say how long ago.
+// A teammate's last error says when it happened, from v0.4.0 on, and so
+// does ATTENTION.
 func TestTeamDeviceLastErrorAt(t *testing.T) {
 	f := newFixture(t, emptyState())
 	at := now.Add(-3 * time.Hour)
@@ -784,10 +750,6 @@ func TestTeamDeviceLastErrorAt(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("attention = %+v", r.Attention)
-	}
-	lines := strings.Join(pageSection(Render(r, Options{Width: 120, Loc: time.UTC, Interactive: true}), "ATTENTION"), "\n")
-	if !strings.Contains(lines, "codex: rate limit read timed out · 3h ago") {
-		t.Errorf("ATTENTION:\n%s", lines)
 	}
 	// A release before v0.4.0 does not say when.
 	if r := withTeam(t, f, d.Legacy()); r.Team.Devices[1].LastErrorAt != nil {

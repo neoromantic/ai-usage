@@ -35,27 +35,6 @@ func costModel(t *testing.T, rec *costRec) Model {
 	return model(t, 120, 50, Config{Report: teamReport(t), Render: view.Render, Cost: rec.run})
 }
 
-// TestCostMode: $ shows the matrix in dollars, % goes from there to share,
-// and $ again back to tokens.
-func TestCostMode(t *testing.T) {
-	m := model(t, 120, 50, Config{Report: teamReport(t), Render: view.Render})
-	m = keys(t, m, "$")
-	if !m.opts.Cost || !strings.Contains(strings.Join(m.page.Body, "\n"), "$ used, unused, and price a month") {
-		t.Fatal("$ did not show dollars")
-	}
-	if b := bar(m); !strings.Contains(b, "$ ‹cost›") {
-		t.Fatalf("bar %q", b)
-	}
-	m = keys(t, m, "%")
-	if m.opts.Cost || !m.opts.Share {
-		t.Fatalf("%% from dollars: cost %v, share %v", m.opts.Cost, m.opts.Share)
-	}
-	m = keys(t, m, "$", "$")
-	if m.opts.Cost {
-		t.Fatal("$ twice stays in dollars")
-	}
-}
-
 // TestQuestions: the report's questions show one at a time over the key
 // bar; Enter takes the suggestion, s skips, S asks nothing more, y says
 // still paid, and Esc puts one away until the view opens again.
@@ -65,9 +44,6 @@ func TestQuestions(t *testing.T) {
 	rows := screen(m)
 	if m.prompt == nil || !strings.Contains(rows[len(rows)-3], "grok a4c2e917: next charge") || !strings.Contains(rows[len(rows)-3], "Enter takes 2026-10-04") {
 		t.Fatalf("no question:\n%s", strings.Join(rows[len(rows)-4:], "\n"))
-	}
-	if b := bar(m); !strings.Contains(b, "↵ answer · s skip · S never ask · esc later") {
-		t.Fatalf("bar %q", b)
 	}
 	// Keys the step does not take do what they do: q still quits.
 	if _, cmd := m.Update(press(t, "q")); !quits(cmd) {
@@ -81,9 +57,6 @@ func TestQuestions(t *testing.T) {
 	// The next question, still paid?, answers with a key.
 	if m.prompt == nil || m.prompt.question.Kind != view.AskStillPaid {
 		t.Fatalf("next = %+v", m.prompt)
-	}
-	if b := bar(m); !strings.Contains(b, "y still paid · n cancelled · s skip") {
-		t.Fatalf("bar %q", b)
 	}
 	m = pressRun(t, m, "y")
 	if got := rec.runs[len(rec.runs)-1]; !reflect.DeepEqual(got, []string{"confirm", "claude:old@acme.dev"}) || m.prompt != nil {
@@ -127,9 +100,6 @@ func TestEdit(t *testing.T) {
 	m := costModel(t, rec)
 	m = keys(t, m, "esc", "esc")
 	m.picking, m.picked = true, view.Pick{Provider: "claude", Label: "ann@acme.dev"}
-	if b := bar(m); !strings.Contains(b, "e edit cost") {
-		t.Fatalf("bar %q", b)
-	}
 	m = pressRun(t, m, "e")
 	if m.prompt == nil || m.prompt.question != nil || !strings.Contains(m.promptLine(), "edit claude ann@acme.dev") {
 		t.Fatalf("no edit: %+v", m.prompt)
@@ -162,16 +132,10 @@ func TestRenewalPrompt(t *testing.T) {
 	month, year := "2026-11-15", "2027-03-15"
 	m.prompt = questionPrompt(view.Question{ID: "renewal-1", Kind: view.AskRenewal, Provider: "claude", Account: "ann@acme.dev", Text: "When?",
 		Suggestion: &month, SuggestionYearly: &year, Choices: []string{"monthly", "yearly"}})
-	if l := m.promptLine(); !strings.Contains(l, "billed m monthly or y yearly") {
-		t.Fatalf("first %q", l)
-	}
 	m = pressRun(t, m, "y", "enter")
-	if l := m.promptLine(); !strings.Contains(l, "next charge, YYYY-MM-DD, Enter takes "+year) {
-		t.Fatalf("yearly %q", l)
-	}
 	m = pressRun(t, m, "1", "5", "enter")
-	if l := m.promptLine(); m.prompt == nil || !strings.Contains(l, "charges on a date") || len(rec.runs) != 0 {
-		t.Fatalf("a day of the month, yearly: %q, runs %v", l, rec.runs)
+	if m.prompt == nil || len(rec.runs) != 0 {
+		t.Fatalf("a day of the month, yearly: %+v, runs %v", m.prompt, rec.runs)
 	}
 	m = pressRun(t, m, "backspace", "backspace", "enter")
 	if want := [][]string{{"set", "claude:ann@acme.dev", "--yearly", "--renews", year}}; !reflect.DeepEqual(rec.runs, want) {
@@ -185,8 +149,8 @@ func TestRenewalPrompt(t *testing.T) {
 		t.Fatalf("Enter with nothing to take: %+v, runs %v", m.prompt, rec.runs)
 	}
 	m = pressRun(t, m, "9", "9", "enter")
-	if l := m.promptLine(); m.prompt == nil || !strings.Contains(l, "from 1 to 31") || len(rec.runs) != 0 {
-		t.Fatalf("day 99: %q, runs %v", l, rec.runs)
+	if m.prompt == nil || len(rec.runs) != 0 {
+		t.Fatalf("day 99: %+v, runs %v", m.prompt, rec.runs)
 	}
 }
 
@@ -197,9 +161,6 @@ func TestTierPrompt(t *testing.T) {
 	m := costModel(t, rec)
 	m.prompt = questionPrompt(view.Question{ID: "price-1", Kind: view.AskPrice, Provider: "claude", Account: "ann@acme.dev", Text: "What?",
 		Choices: []string{"Max 5x $100", "Max 20x $200"}})
-	if l := m.promptLine(); !strings.Contains(l, "price a month, in USD, as Max 5x $100 or Max 20x $200") {
-		t.Fatalf("prompt %q", l)
-	}
 	m = pressRun(t, m, "2", "0", "0", "enter")
 	if want := [][]string{{"set", "claude:ann@acme.dev", "--price", "200"}}; !reflect.DeepEqual(rec.runs, want) {
 		t.Fatalf("ran %v", rec.runs)

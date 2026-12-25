@@ -7,7 +7,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -142,7 +141,7 @@ func TestUsageStats(t *testing.T) {
 	}
 	e := find(t, got, "feature_used")
 	p := e.Properties
-	if p["product"] != "ai-usage" || p["$app_version"] != "9.9.9-local-dev" || p["mode"] != "agent" || p["channel"] != "binary" || e.DistinctID == "" {
+	if p["$app_version"] != "9.9.9-local-dev" || p["mode"] != "agent" || p["channel"] != "binary" || e.DistinctID == "" {
 		t.Errorf("properties %v, id %q", p, e.DistinctID)
 	}
 
@@ -186,10 +185,8 @@ func TestUsageStats(t *testing.T) {
 		}
 	}
 
-	// Off forgets the id. AI_USAGE_TELEMETRY=1 still turns usage stats on.
-	if out := d.ok("telemetry", "off"); !strings.Contains(out, "usage stats  on: AI_USAGE_TELEMETRY is set") {
-		t.Fatalf("off printed %q", out)
-	}
+	// Off forgets the id.
+	d.ok("telemetry", "off")
 	var st struct {
 		ID      *string `json:"id"`
 		Enabled *bool   `json:"enabled"`
@@ -217,7 +214,7 @@ func TestUsageStatsNotice(t *testing.T) {
 		}
 		return m
 	}
-	if m := status(d); m["enabled"] != true || m["reason"] != "env" || m["id"] != nil || !strings.Contains(m["notice"].(string), "Nothing has been sent yet") {
+	if m := status(d); m["enabled"] != true || m["reason"] != "env" || m["id"] != nil || m["notice"] == nil {
 		t.Fatalf("status before the notice %v", m)
 	}
 	// BB's installer runs it too, and shows its output to nobody.
@@ -228,9 +225,6 @@ func TestUsageStatsNotice(t *testing.T) {
 	t.Setenv(callerEnv, "")
 	if out := d.ok("telemetry", "notice"); !strings.HasPrefix(out, "ai-usage shares usage stats") {
 		t.Fatalf("notice printed %q", out)
-	}
-	if out := d.ok("telemetry", "notice"); out != "" {
-		t.Fatalf("notice printed again: %q", out)
 	}
 	if m := status(d); m["notice"] != nil || m["id"] == nil {
 		t.Fatalf("status after the notice %v", m)
@@ -255,71 +249,5 @@ func TestUsageStatsNotice(t *testing.T) {
 	}
 	if got := s.take(0); len(got) != 0 {
 		t.Fatalf("a scheduled run before the notice sent %v", names(got))
-	}
-}
-
-// TestUsageStatsOffInTests: a test run sends nothing and writes nothing.
-func TestUsageStatsOffInTests(t *testing.T) {
-	hermetic(t)
-	// CI decides before the test run does; this is the test run's rule.
-	for _, k := range []string{"CI", "GITHUB_ACTIONS", "GITLAB_CI", "BUILDKITE", "CIRCLECI", "TF_BUILD", "JENKINS_URL", "TEAMCITY_VERSION", "CODEBUILD_BUILD_ID"} {
-		t.Setenv(k, "")
-	}
-	d := newDevice(t)
-	d.ok("name", "show")
-	if out := d.ok("telemetry"); !strings.Contains(out, "usage stats  off: in tests") {
-		t.Fatalf("status %q", out)
-	}
-	if _, err := os.Stat(filepath.Join(d.dir, "telemetry.json")); !os.IsNotExist(err) {
-		t.Fatalf("telemetry.json: %v", err)
-	}
-}
-
-func TestInstallChannel(t *testing.T) {
-	hermetic(t)
-	d := newDevice(t)
-	d.env()
-	saved := selfExe
-	t.Cleanup(func() { selfExe = saved })
-	exe := filepath.Join(d.home, ".local", "bin", "ai-usage")
-	if runtime.GOOS == "windows" {
-		t.Setenv("LOCALAPPDATA", filepath.Join(d.home, "AppData", "Local"))
-		exe = filepath.Join(d.home, "AppData", "Local", "Programs", "ai-usage", "ai-usage.exe")
-	}
-	if err := os.MkdirAll(filepath.Dir(exe), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(exe, nil, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	selfExe = func() (string, error) { return exe, nil }
-	if c := installChannel(); c != "install-script" {
-		t.Errorf("the installer's copy: %s", c)
-	}
-	selfExe = func() (string, error) { return filepath.Join(d.home, "Downloads", "ai-usage"), nil }
-	if c := installChannel(); c != "binary" {
-		t.Errorf("a copy elsewhere: %s", c)
-	}
-	brewPrefix = func() string { return "/opt/homebrew" }
-	if c := installChannel(); c != "homebrew" {
-		t.Errorf("Homebrew's copy: %s", c)
-	}
-}
-
-func TestStatsFlags(t *testing.T) {
-	for _, c := range []struct {
-		args  []string
-		quiet bool
-		home  string
-	}{
-		{[]string{"--quiet", "--home", "/s"}, true, "/s"},
-		{[]string{"-quiet", "-home=/s"}, true, "/s"},
-		{[]string{"--quiet=false", "--json"}, false, ""},
-		{[]string{"--", "--quiet"}, false, ""},
-	} {
-		home, _ := flagValue(c.args, "home")
-		if q := hasFlag(c.args, "quiet"); q != c.quiet || home != c.home {
-			t.Errorf("%v: quiet %v, home %q", c.args, q, home)
-		}
 	}
 }

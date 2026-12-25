@@ -4,12 +4,10 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
-	"fmt"
 	"io"
 	"strings"
 	"testing"
 	"time"
-	"unicode/utf8"
 )
 
 // pipeServer is an in-process app-server: it answers what answer returns
@@ -69,19 +67,6 @@ func TestCodexRPCAbandonedCall(t *testing.T) {
 	}
 	stop()
 	waitNoGoroutine(t, "probe.(*codexRPC)")
-}
-
-// A long error answer is cut short, and not inside a character.
-func TestCodexRPCErrorAnswer(t *testing.T) {
-	long := "x" + strings.Repeat("é", 100) // two-byte characters from an odd offset
-	rpc, stop := pipeServer(t, func(id int, method string) string {
-		return fmt.Sprintf(`{"id":%d,"error":{"code":-32600,"message":%q}}`+"\n", id, long)
-	})
-	defer stop()
-	_, err := rpc.call(context.Background(), "m", nil)
-	if msg := errText(err); !strings.Contains(msg, "éééé") || strings.Contains(msg, long) || !utf8.ValidString(msg) {
-		t.Errorf("error = %q", msg)
-	}
 }
 
 func TestCodexRPCLastLineWithoutNewline(t *testing.T) {

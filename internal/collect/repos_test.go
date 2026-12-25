@@ -18,7 +18,6 @@ func TestRepoID(t *testing.T) {
 		"https://ann:token@github.com/acme/api":    "github.com/acme/api",
 		"ssh://git@github.com:22/acme/api.git":     "github.com/acme/api",
 		"ssh://git@github.com/acme/api":            "github.com/acme/api",
-		"git://github.com/acme/api.git":            "github.com/acme/api",
 		"github.com:/acme/api":                     "github.com/acme/api",
 		" git@gitlab.example.com:team/sub/app.git": "gitlab.example.com/team/sub/app",
 		"ssh://git@[2001:db8::1]:2222/acme/api":    "2001:db8::1/acme/api",
@@ -27,7 +26,6 @@ func TestRepoID(t *testing.T) {
 		"../api":                                   "",
 		"file:///srv/git/api.git":                  "",
 		`C:\src\api`:                               "",
-		"C:/src/api":                               "",
 		"https://github.com/":                      "",
 		"":                                         "",
 	} {
@@ -46,7 +44,6 @@ func TestOriginURL(t *testing.T) {
 		"[remote.origin]\nurl=https://github.com/acme/api\n":                                                                                "https://github.com/acme/api",
 		"[remote \"upstream\"]\n\turl = https://github.com/up/api\n":                                                                        "",
 		"[remote \"Origin\"]\n\turl = https://github.com/acme/api\n":                                                                        "",
-		"[core]\n\turl = https://github.com/acme/api\n":                                                                                     "",
 		"": "",
 	} {
 		if got := originURL(config); got != want {

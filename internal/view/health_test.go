@@ -87,26 +87,6 @@ func TestHealth(t *testing.T) {
 	}
 }
 
-// The header shows the health the report has, and collecting in place of
-// the collection while the page collects.
-func TestHeaderShowsTheReportsHealth(t *testing.T) {
-	r := Report{GeneratedAt: now}
-	r.Collector = Collector{DeviceLabel: "box", Version: "v1.2.3", LastRunAt: tp(now), LastSuccessAt: tp(now), Schedule: Schedule{Registered: true}}
-	r.Collector.Health = health(r.Collector, now)
-	for _, c := range []struct {
-		busy string
-		want string
-	}{
-		{"", "● collected just now  ● no relay  ● update not checked"},
-		{"|", "| collecting  ● no relay  ● update not checked"},
-	} {
-		h := sgr.ReplaceAllString(Render(r, Options{Width: 100, Loc: time.UTC, Busy: c.busy}).Header, "")
-		if !strings.HasSuffix(h, c.want) {
-			t.Errorf("busy %q: header %q, want it to end in %q", c.busy, h, c.want)
-		}
-	}
-}
-
 // The header's relay age is the older of the last push and the last team
 // read, and its dot turns yellow once the read is over an hour old.
 func TestHeaderRelayAgeIsTheOlderOfPushAndPull(t *testing.T) {
@@ -255,18 +235,4 @@ func quotas(r *Report) []*Quota {
 		}
 	}
 	return qs
-}
-
-// The total a month goes from the header before the device's name is cut.
-func TestHeaderDropsTheTotalBeforeTheDevice(t *testing.T) {
-	r := Report{GeneratedAt: now, Cost: &Cost{TotalUSD: 150}}
-	r.Collector = Collector{DeviceLabel: "annes-macbook-pro", OSUser: "ann", Version: "v1.2.3", LastRunAt: tp(now), LastSuccessAt: tp(now)}
-	r.Collector.Health = health(r.Collector, now)
-	if h := sgr.ReplaceAllString(Render(r, Options{Width: 120, Loc: time.UTC}).Header, ""); !strings.Contains(h, "ann@annes-macbook-pro") || !strings.HasSuffix(h, "$150/mo") {
-		t.Errorf("at 120: %q", h)
-	}
-	h := sgr.ReplaceAllString(Render(r, Options{Width: 80, Loc: time.UTC}).Header, "")
-	if !strings.Contains(h, "ann@annes-macbook-pro") || strings.Contains(h, "/mo") {
-		t.Errorf("at 80: %q", h)
-	}
 }

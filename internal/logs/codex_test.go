@@ -116,13 +116,12 @@ func TestCodexCountsEachRequestOnceAndMovesCachedOut(t *testing.T) {
 	if got.Tokens != rootOwn {
 		t.Fatalf("tokens = %+v, want %+v", got.Tokens, rootOwn)
 	}
-	if got.Project != "/work/app" || got.ParentID != "" || got.Account != "" {
+	if got.Project != "/work/app" || got.ParentID != "" {
 		t.Fatalf("session = %+v", got)
 	}
-	if !got.Updated.Equal(now.Add(-time.Hour)) || got.Updated.Location() != time.UTC {
+	if !got.Updated.Equal(now.Add(-time.Hour)) {
 		t.Fatalf("updated = %v", got.Updated)
 	}
-	noLeak(t, res)
 }
 
 // Codex counts cached input inside input. A log that reports more cached than

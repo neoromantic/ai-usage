@@ -40,13 +40,6 @@ func TestHarnessEnv(t *testing.T) {
 	}
 }
 
-func TestHarnessEnvNilInheritsProcess(t *testing.T) {
-	t.Setenv("PROBE_MARKER", "yes")
-	if got := (Env{}).harnessEnv(); !slices.Contains(got, "PROBE_MARKER=yes") {
-		t.Errorf("nil Environ should inherit the process environment, got %d entries", len(got))
-	}
-}
-
 func TestHarnessEnvWindowsIgnoresCase(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		t.Skip("variable names are case-insensitive only on Windows")

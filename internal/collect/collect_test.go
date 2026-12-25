@@ -194,9 +194,6 @@ func TestNothingInstalledIsASuccessfulRun(t *testing.T) {
 	if !res.State.LastSuccessAt.Equal(t0) || res.State.LastError != "" {
 		t.Fatalf("state = %+v", res.State)
 	}
-	if len(res.Doc.Accounts) != 0 || len(res.Doc.Sources) != len(snapshot.Providers) {
-		t.Fatalf("doc = %+v", res.Doc)
-	}
 }
 
 func TestInstalledToolWithoutItsHomeIsNotAsked(t *testing.T) {

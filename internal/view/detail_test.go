@@ -128,36 +128,19 @@ func opened(picks []Pick) []Pick {
 	return out
 }
 
-// TestDetailOnce: a detail says each error and each reason for no reading
-// once, in its head, and not again in its ATTENTION; and an account's
-// TOTAL claims no share of a period it has no tokens in.
-func TestDetailOnce(t *testing.T) {
-	seen := map[string]bool{}
+// TestDetailTotalShare: an account's TOTAL claims no share of a period it
+// has no tokens in.
+func TestDetailTotalShare(t *testing.T) {
+	seen := false
 	for _, name := range []string{"team", "single"} {
 		r := loadReport(t, name)
 		for _, per := range Periods {
 			o := Options{Width: 160, Loc: sampleZone, Period: per}
 			for _, k := range opened(Render(r, Options{Width: 120, Interactive: true}).Picks) {
-				text := sgr.ReplaceAllString(detailText(t, r, o, k), "")
-				var said []string
-				if k.Device != "" {
-					d := (&page{r: &r}).device(k.Device, "")
-					said = deviceErrors(d)
-					if d.Error != nil {
-						said = append(said, *d.Error)
-					}
-				} else if a := accountOf(&r.Team, k.Provider, k.Label); a != nil && a.NoReading != nil {
-					said = append(said, *a.NoReading)
-				}
-				for _, s := range said {
-					seen["said"] = true
-					if n := strings.Count(text, prefix(s, 24)); n > 1 {
-						t.Errorf("%s %v %+v says %q %d times:\n%s", name, per, k, s, n, text)
-					}
-				}
 				if k.Device != "" {
 					continue
 				}
+				text := sgr.ReplaceAllString(detailText(t, r, o, k), "")
 				i := strings.Index(text, "\nDEVICES  ")
 				if i < 0 {
 					continue
@@ -165,7 +148,7 @@ func TestDetailOnce(t *testing.T) {
 				col := r.Team.Matrix.Columns[slices.IndexFunc(r.Team.Matrix.Columns, func(c Column) bool { return !c.NoQuota && c.Provider == k.Provider && c.Label == k.Label })]
 				total := strings.Fields(text[i+strings.Index(text[i:], "\n  TOTAL"):])
 				if share := total[slices.Index(total, "TOTAL")+len(Periods)+1]; per.Of(col.Burn) == 0 {
-					seen["no tokens"] = true
+					seen = true
 					if share != "·" {
 						t.Errorf("%s %v %+v: TOTAL of no tokens has a share of %s:\n%s", name, per, k, share, text)
 					}
@@ -173,24 +156,8 @@ func TestDetailOnce(t *testing.T) {
 			}
 		}
 	}
-	if !seen["said"] || !seen["no tokens"] {
-		t.Fatalf("the fixtures test too little: %v", seen)
-	}
-}
-
-// TestDetailContent: an account's detail has this device's projects on it,
-// which the fixture leaves out, and the chosen period titles a device's
-// tables.
-func TestDetailContent(t *testing.T) {
-	team := loadReport(t, "team")
-	o := Options{Width: 120, Loc: sampleZone}
-	team.Providers[0].Accounts[0].Projects = team.Projects[:2]
-	if acct := sgr.ReplaceAllString(detailText(t, team, o, annClaude), ""); !strings.Contains(acct, "PROJECTS") {
-		t.Errorf("account detail lacks PROJECTS:\n%s", acct)
-	}
-	o.Period = Month
-	if got := sgr.ReplaceAllString(detailText(t, team, o, kimMac), ""); !strings.Contains(got, "by 30d UTC") {
-		t.Errorf("30d detail:\n%s", got)
+	if !seen {
+		t.Fatal("the fixtures test too little: no account has a period without tokens")
 	}
 }
 

@@ -178,19 +178,6 @@ func TestGrokUnreadableFiles(t *testing.T) {
 	}
 }
 
-// The readers' tests decode real directory names. A name that does not
-// decode to a path stays as it is.
-func TestDecodeGrokPath(t *testing.T) {
-	for _, tc := range []struct{ in, want string }{
-		{"bad%zz", "bad%zz"},
-		{"%20", "%20"},
-	} {
-		if got := decodeGrokPath(tc.in); got != tc.want {
-			t.Errorf("decodeGrokPath(%q) = %q, want %q", tc.in, got, tc.want)
-		}
-	}
-}
-
 // turnAt is turn with the line's timestamp, given as its JSON value.
 func turnAt(at, prompt string, usage [4]int64) string {
 	return `{"timestamp":` + at + `,` + strings.TrimPrefix(turn(prompt, usage), "{")

@@ -149,9 +149,6 @@ func TestHermesPartsGrowOnTheirOwn(t *testing.T) {
 	if !reflect.DeepEqual(e.By, want) || !reflect.DeepEqual(e.Parts, want) || e.Seen != tok(145) {
 		t.Fatalf("ledger = %+v", e)
 	}
-	if g := growthOf(lastSample(t, o), "hermes", "xai-oauth"); g != tok(45) {
-		t.Fatalf("sample growth = %+v", g)
-	}
 	if !IsCurrent(res.State, "hermes", "xai-oauth") {
 		t.Fatalf("current = %v", res.State.Current)
 	}

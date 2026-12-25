@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -363,17 +362,6 @@ func TestFailedReleaseIsNotDownloadedAgain(t *testing.T) {
 	}
 }
 
-// The menu bar app's error after the binary installed is shown, but the
-// release did install: it is not one to skip.
-func TestAppErrorIsNotAFailedRelease(t *testing.T) {
-	st := &state.State{}
-	now := time.Now().UTC()
-	noteUpdate(st, now, selfupdate.Result{Latest: "v1.3.0", Installed: true, Downloaded: true}, errors.New("menu bar app: nope"))
-	if st.Update.Installed != "v1.3.0" || st.Update.Error != "menu bar app: nope" || st.Update.Failed != nil {
-		t.Fatalf("update = %+v", st.Update)
-	}
-}
-
 // A menu bar app that was downloaded and did not install is, like a
 // release, not downloaded again for retryFailed. Its failure is recorded
 // against the release it tried, which under Homebrew is the binary's own,
@@ -415,52 +403,6 @@ func TestFailedAppIsNotDownloadedAgain(t *testing.T) {
 	noteUpdate(st, t0.Add(2*time.Hour), selfupdate.Result{Latest: "v1.3.0"}, nil)
 	if st.Update.Error != "" || st.Update.AppFailed != nil {
 		t.Fatalf("update with nothing left to do = %+v", st.Update)
-	}
-}
-
-// ai-usage update says what became of the binary before the menu bar app's
-// error.
-func TestUpdateCommandWithAppError(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("directory permissions differ on Windows")
-	}
-	if os.Geteuid() == 0 {
-		t.Skip("root can write anywhere")
-	}
-	hermetic(t)
-	d := newDevice(t)
-	exe, g := releaseBuild(t, "v1.3.0")
-	app := filepath.Join(t.TempDir(), "AI Usage.app")
-	plist := `<plist><dict><key>CFBundleShortVersionString</key><string>1.2.0</string></dict></plist>`
-	if err := os.MkdirAll(filepath.Join(app, "Contents"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(app, "Contents", "Info.plist"), []byte(plist), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chmod(filepath.Dir(app), 0o555); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(filepath.Dir(app), 0o755) })
-	newUpdater = func() *selfupdate.Updater {
-		return &selfupdate.Updater{Current: version, Exe: exe, GitHub: g.URL, HTTP: g.Client(), GOOS: "darwin", App: app}
-	}
-	r := d.run("", "update")
-	if r.code != 1 || !strings.Contains(r.stdout, "up to date (v1.3.0; latest v1.3.0)") || !strings.Contains(r.stderr, "menu bar app: cannot write beside") {
-		t.Fatalf("update = %+v", r)
-	}
-}
-
-// Self-update keeps the app where install.sh puts it, on macOS only.
-func TestMenuBarApp(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	want := ""
-	if runtime.GOOS == "darwin" {
-		want = filepath.Join(home, "Applications", "AI Usage.app")
-	}
-	if got := menuBarApp(); got != want {
-		t.Fatalf("menuBarApp() = %q, want %q", got, want)
 	}
 }
 

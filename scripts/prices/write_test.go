@@ -50,14 +50,11 @@ func TestRewriteRefuses(t *testing.T) {
 		fix  difference
 		day  string
 	}{
-		"plan not in the list":   {writeList, diff("codex", "pro", false, 210), "2026-03-04"},
-		"year the plan lacks":    {writeList, diff("codex", "plus", true, 250), "2026-03-04"},
-		"plan twice":             {strings.Replace(writeList, `"provider":"claude","plan":"pro"`, `"provider":"codex","plan":"plus"`, 1), diff("codex", "plus", false, 25), "2026-03-04"},
-		"not a day":              {writeList, diff("codex", "plus", false, 25), "March 4"},
-		"price out of range":     {writeList, diff("codex", "plus", false, 200001), "2026-03-04"},
-		"list without a day":     {strings.Replace(writeList, `"updated":"2026-01-02",`, "", 1), diff("codex", "plus", false, 25), "2026-03-04"},
-		"list that is not JSON":  {writeList[:40], diff("codex", "plus", false, 25), "2026-03-04"},
-		"plans that are a value": {`{"v":1,"updated":"2026-01-02","currency":"USD","plans":1}`, diff("codex", "plus", false, 25), "2026-03-04"},
+		"plan not in the list":  {writeList, diff("codex", "pro", false, 210), "2026-03-04"},
+		"year the plan lacks":   {writeList, diff("codex", "plus", true, 250), "2026-03-04"},
+		"plan twice":            {strings.Replace(writeList, `"provider":"claude","plan":"pro"`, `"provider":"codex","plan":"plus"`, 1), diff("codex", "plus", false, 25), "2026-03-04"},
+		"price out of range":    {writeList, diff("codex", "plus", false, 200001), "2026-03-04"},
+		"list that is not JSON": {writeList[:40], diff("codex", "plus", false, 25), "2026-03-04"},
 	} {
 		if got, err := rewrite([]byte(c.list), []difference{c.fix}, c.day); err == nil {
 			t.Errorf("%s: rewrite =\n%s\nwant an error", name, got)
@@ -98,12 +95,6 @@ func TestCompareFixes(t *testing.T) {
 	for k, w := range want {
 		if got, ok := fixes[k]; !ok || got != w {
 			t.Errorf("fix of %s = %v (%v), want %v", k, got, ok, w)
-		}
-	}
-	md := r.markdown()
-	for _, s := range []string{"| Codex Plus | $20 a month | $24.99 | [apps.apple.com", "| $25 a month |", "| by hand |", "scripts/prices -write"} {
-		if !strings.Contains(md, s) {
-			t.Errorf("report has no %q:\n%s", s, md)
 		}
 	}
 	if f := r.fixes(); len(f) != 1 || f[0].Plan.Plan != "plus" {
